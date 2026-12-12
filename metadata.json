@@ -1,0 +1,6 @@
+{
+  "name": "GlowDesk",
+  "description": "AI-powered beauty parlour automation, appointment booking, WhatsApp receptionist, CRM, and retention platform.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

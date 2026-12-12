@@ -1,0 +1,400 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 1: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Global hardened helper primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(parlourId) {
+      return isSignedIn() && request.auth.uid == parlourId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (request.auth.token.email == 'animpritam@gmail.com' && request.auth.token.email_verified == true)
+      );
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    // --- Validation Blueprints ---
+
+    function isValidParlourProfile(data, parlourId) {
+      return data.ownerUid == parlourId &&
+             isBoundedString(data.parlourName, 1, 100) &&
+             isBoundedString(data.ownerName, 1, 80) &&
+             isBoundedString(data.ownerEmail, 0, 120) &&
+             isBoundedString(data.phone, 0, 30) &&
+             isBoundedString(data.address, 0, 240) &&
+             isBoundedString(data.city, 0, 80) &&
+             (!('latitude' in data) || (data.latitude is number && data.latitude >= -90 && data.latitude <= 90)) &&
+             (!('longitude' in data) || (data.longitude is number && data.longitude >= -180 && data.longitude <= 180)) &&
+             isBoundedString(data.operatingHours, 1, 120) &&
+             (!('logoUri' in data) || isBoundedString(data.logoUri, 0, 500)) &&
+             (!('googleReviewLink' in data) || isBoundedString(data.googleReviewLink, 0, 300)) &&
+             (!('whatsappBusinessNumber' in data) || isBoundedString(data.whatsappBusinessNumber, 0, 30)) &&
+             (!('whatsappWebhookUrl' in data) || isBoundedString(data.whatsappWebhookUrl, 0, 300)) &&
+             data.whatsappMode in ['SANDBOX', 'LIVE'] &&
+             (!('telephonyProvider' in data) || isBoundedString(data.telephonyProvider, 0, 80)) &&
+             data.telephonyMode in ['SANDBOX', 'LIVE'] &&
+             data.reminder24hEnabled is bool &&
+             data.reminder2hEnabled is bool &&
+             data.subscriptionPlan in ['FREE', 'GROWTH', 'PRO'] &&
+             data.paymentStatus in ['TRIAL', 'ACTIVE', 'PAST_DUE'] &&
+             data.accountStatus in ['ACTIVE', 'SUSPENDED'] &&
+             data.onboardingComplete is bool &&
+             data.automationRunsCount is int && data.automationRunsCount >= 0 && data.automationRunsCount <= 10000000 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSalonService(data) {
+      return isBoundedString(data.name, 1, 80) &&
+             isBoundedString(data.category, 1, 50) &&
+             data.priceInr is int && data.priceInr >= 0 && data.priceInr <= 500000 &&
+             data.durationMins is int && data.durationMins >= 5 && data.durationMins <= 480 &&
+             isBoundedString(data.description, 0, 300) &&
+             data.available is bool &&
+             data.bookingCount is int && data.bookingCount >= 0 && data.bookingCount <= 1000000 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidStaffMember(data) {
+      return isBoundedString(data.name, 1, 80) &&
+             isBoundedString(data.role, 1, 60) &&
+             isBoundedString(data.specialization, 0, 120) &&
+             isBoundedString(data.phone, 0, 30) &&
+             isBoundedString(data.workingHours, 1, 80) &&
+             isBoundedString(data.avatarColorHex, 4, 12) &&
+             data.active is bool &&
+             data.appointmentsCompleted is int && data.appointmentsCompleted >= 0 && data.appointmentsCompleted <= 1000000 &&
+             data.rating is number && data.rating >= 0 && data.rating <= 5 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCustomer(data) {
+      return isBoundedString(data.name, 1, 80) &&
+             isBoundedString(data.phone, 1, 30) &&
+             isBoundedString(data.birthdayMmDd, 0, 20) &&
+             isBoundedString(data.notes, 0, 400) &&
+             isBoundedString(data.preferredStaffName, 0, 80) &&
+             data.loyaltyTier in ['NEW', 'REGULAR', 'VIP', 'INACTIVE'] &&
+             data.totalVisits is int && data.totalVisits >= 0 && data.totalVisits <= 100000 &&
+             data.totalSpentInr is int && data.totalSpentInr >= 0 && data.totalSpentInr <= 100000000 &&
+             data.lastVisitDaysAgo is int && data.lastVisitDaysAgo >= 0 && data.lastVisitDaysAgo <= 10000 &&
+             isBoundedString(data.lastVisitLabel, 0, 50) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAppointment(data) {
+      return isBoundedString(data.customerId, 0, 128) &&
+             isBoundedString(data.customerName, 1, 80) &&
+             isBoundedString(data.customerPhone, 0, 30) &&
+             isBoundedString(data.serviceId, 0, 128) &&
+             isBoundedString(data.serviceName, 1, 80) &&
+             data.servicePriceInr is int && data.servicePriceInr >= 0 && data.servicePriceInr <= 500000 &&
+             isBoundedString(data.staffId, 0, 128) &&
+             isBoundedString(data.staffName, 1, 80) &&
+             isBoundedString(data.dateIso, 1, 30) &&
+             isBoundedString(data.timeSlot, 1, 30) &&
+             data.status in ['CONFIRMED', 'PENDING', 'COMPLETED', 'CANCELLED', 'WAITLIST'] &&
+             data.source in ['AI_CHAT', 'MISSED_CALL', 'MANUAL', 'WHATSAPP'] &&
+             data.reminder24hSent is bool &&
+             data.reminder2hSent is bool &&
+             data.reviewRequested is bool &&
+             isBoundedString(data.notes, 0, 400) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMissedCallLog(data) {
+      return isBoundedString(data.callerPhone, 1, 30) &&
+             isBoundedString(data.callerName, 1, 80) &&
+             data.knownCustomer is bool &&
+             isBoundedString(data.callTimeLabel, 1, 50) &&
+             data.whatsappFollowUpSent is bool &&
+             isBoundedString(data.followUpMessage, 0, 600) &&
+             data.customerReplied is bool &&
+             data.conversionStatus in ['NEW', 'FOLLOWUP_SENT', 'REPLIED', 'BOOKED', 'CLOSED'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAutomationRule(data) {
+      return isBoundedString(data.ruleKey, 1, 60) &&
+             isBoundedString(data.title, 1, 80) &&
+             isBoundedString(data.subtitle, 0, 160) &&
+             isBoundedString(data.category, 1, 50) &&
+             data.enabled is bool &&
+             isBoundedString(data.triggerCondition, 1, 160) &&
+             isBoundedString(data.messageTemplate, 0, 800) &&
+             data.totalSent is int && data.totalSent >= 0 && data.totalSent <= 10000000 &&
+             data.successCount is int && data.successCount >= 0 && data.successCount <= 10000000 &&
+             data.failureCount is int && data.failureCount >= 0 && data.failureCount <= 10000000 &&
+             isBoundedString(data.lastRunLabel, 0, 60) &&
+             data.mode in ['SANDBOX', 'LIVE'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMarketingCampaign(data) {
+      return isBoundedString(data.title, 1, 100) &&
+             data.campaignType in ['BIRTHDAY', 'FESTIVAL', 'WINBACK', 'CUSTOM'] &&
+             isBoundedString(data.festivalTag, 0, 60) &&
+             isBoundedString(data.targetSegment, 1, 80) &&
+             isBoundedString(data.discountOffer, 0, 120) &&
+             isBoundedString(data.messageBody, 1, 1000) &&
+             isBoundedString(data.scheduledDateLabel, 0, 60) &&
+             data.status in ['DRAFT', 'SCHEDULED', 'SENT'] &&
+             data.recipientsCount is int && data.recipientsCount >= 0 && data.recipientsCount <= 1000000 &&
+             data.responsesCount is int && data.responsesCount >= 0 && data.responsesCount <= 1000000 &&
+             data.conversionsCount is int && data.conversionsCount >= 0 && data.conversionsCount <= 1000000 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCustomerReview(data) {
+      return isBoundedString(data.customerName, 1, 80) &&
+             isBoundedString(data.customerPhone, 0, 30) &&
+             isBoundedString(data.serviceName, 1, 80) &&
+             data.rating is int && data.rating >= 1 && data.rating <= 5 &&
+             isBoundedString(data.comment, 0, 600) &&
+             data.followUpStatus in ['NONE', 'NEEDS_FOLLOWUP', 'RESOLVED'] &&
+             isBoundedString(data.aiReplyDraft, 0, 800) &&
+             data.googleReviewSent is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidWhatsAppMessage(data) {
+      return isBoundedString(data.customerName, 1, 80) &&
+             isBoundedString(data.customerPhone, 0, 30) &&
+             data.direction in ['INBOUND', 'OUTBOUND_AI', 'OUTBOUND_HUMAN'] &&
+             isBoundedString(data.body, 1, 1500) &&
+             data.deliveryStatus in ['SANDBOX_QUEUED', 'DELIVERED', 'READ', 'FAILED'] &&
+             data.humanHandover is bool &&
+             isBoundedString(data.timestampLabel, 1, 50) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // --- Collection Rules ---
+
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && isSignedIn() && request.auth.uid == adminId;
+      allow list, create, update, delete: if false;
+    }
+
+    match /parlours/{parlourId} {
+      allow get: if isValidId(parlourId) && (isOwner(parlourId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isValidId(parlourId) &&
+                       isOwner(parlourId) &&
+                       incoming().keys().hasAll([
+                         'ownerUid', 'parlourName', 'ownerName', 'ownerEmail', 'phone', 'address', 'city',
+                         'operatingHours', 'whatsappMode', 'telephonyMode', 'reminder24hEnabled',
+                         'reminder2hEnabled', 'subscriptionPlan', 'paymentStatus', 'accountStatus',
+                         'onboardingComplete', 'automationRunsCount', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'ownerUid', 'parlourName', 'ownerName', 'ownerEmail', 'phone', 'address', 'city',
+                         'latitude', 'longitude', 'operatingHours', 'logoUri', 'googleReviewLink',
+                         'whatsappBusinessNumber', 'whatsappWebhookUrl', 'whatsappMode',
+                         'telephonyProvider', 'telephonyMode', 'reminder24hEnabled', 'reminder2hEnabled',
+                         'subscriptionPlan', 'paymentStatus', 'accountStatus', 'onboardingComplete',
+                         'automationRunsCount', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().accountStatus == 'ACTIVE' &&
+                       isValidParlourProfile(incoming(), parlourId);
+
+      allow update: if isValidId(parlourId) &&
+                       isValidParlourProfile(incoming(), parlourId) &&
+                       incoming().ownerUid == existing().ownerUid &&
+                       incoming().createdAt == existing().createdAt && (
+                         (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+                           'subscriptionPlan', 'paymentStatus', 'accountStatus', 'updatedAt'
+                         ])) ||
+                         (isOwner(parlourId) && existing().accountStatus == 'ACTIVE' &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'parlourName', 'ownerName', 'phone', 'address', 'city', 'latitude', 'longitude',
+                             'operatingHours', 'logoUri', 'googleReviewLink', 'whatsappBusinessNumber',
+                             'whatsappWebhookUrl', 'whatsappMode', 'telephonyProvider', 'telephonyMode',
+                             'reminder24hEnabled', 'reminder2hEnabled', 'onboardingComplete',
+                             'automationRunsCount', 'updatedAt'
+                           ])
+                         )
+                       );
+
+      allow delete: if isValidId(parlourId) && isAdmin();
+
+      // Services subcollection
+      match /services/{serviceId} {
+        allow get: if isValidId(parlourId) && isValidId(serviceId) && (isOwner(parlourId) || isAdmin());
+        allow list: if isValidId(parlourId) && (isOwner(parlourId) || isAdmin());
+        allow create: if isValidId(parlourId) && isValidId(serviceId) && isOwner(parlourId) &&
+                         incoming().keys().hasAll(['name', 'category', 'priceInr', 'durationMins', 'description', 'available', 'bookingCount', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['name', 'category', 'priceInr', 'durationMins', 'description', 'available', 'bookingCount', 'createdAt', 'updatedAt']) &&
+                         isValidSalonService(incoming());
+        allow update: if isValidId(parlourId) && isValidId(serviceId) && (isOwner(parlourId) || isAdmin()) &&
+                         isValidSalonService(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'priceInr', 'durationMins', 'description', 'available', 'bookingCount', 'updatedAt']);
+        allow delete: if isValidId(parlourId) && isValidId(serviceId) && (isOwner(parlourId) || isAdmin());
+      }
+
+      // Staff subcollection
+      match /staff/{staffId} {
+        allow get: if isValidId(parlourId) && isValidId(staffId) && (isOwner(parlourId) || isAdmin());
+        allow list: if isValidId(parlourId) && (isOwner(parlourId) || isAdmin());
+        allow create: if isValidId(parlourId) && isValidId(staffId) && isOwner(parlourId) &&
+                         incoming().keys().hasAll(['name', 'role', 'specialization', 'phone', 'workingHours', 'avatarColorHex', 'active', 'appointmentsCompleted', 'rating', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['name', 'role', 'specialization', 'phone', 'workingHours', 'avatarColorHex', 'active', 'appointmentsCompleted', 'rating', 'createdAt', 'updatedAt']) &&
+                         isValidStaffMember(incoming());
+        allow update: if isValidId(parlourId) && isValidId(staffId) && (isOwner(parlourId) || isAdmin()) &&
+                         isValidStaffMember(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'role', 'specialization', 'phone', 'workingHours', 'avatarColorHex', 'active', 'appointmentsCompleted', 'rating', 'updatedAt']);
+        allow delete: if isValidId(parlourId) && isValidId(staffId) && (isOwner(parlourId) || isAdmin());
+      }
+
+      // Customers CRM subcollection
+      match /customers/{customerId} {
+        allow get: if isValidId(parlourId) && isValidId(customerId) && (isOwner(parlourId) || isAdmin());
+        allow list: if isValidId(parlourId) && (isOwner(parlourId) || isAdmin());
+        allow create: if isValidId(parlourId) && isValidId(customerId) && isOwner(parlourId) &&
+                         incoming().keys().hasAll(['name', 'phone', 'birthdayMmDd', 'notes', 'preferredStaffName', 'loyaltyTier', 'totalVisits', 'totalSpentInr', 'lastVisitDaysAgo', 'lastVisitLabel', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['name', 'phone', 'birthdayMmDd', 'notes', 'preferredStaffName', 'loyaltyTier', 'totalVisits', 'totalSpentInr', 'lastVisitDaysAgo', 'lastVisitLabel', 'createdAt', 'updatedAt']) &&
+                         isValidCustomer(incoming());
+        allow update: if isValidId(parlourId) && isValidId(customerId) && (isOwner(parlourId) || isAdmin()) &&
+                         isValidCustomer(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'birthdayMmDd', 'notes', 'preferredStaffName', 'loyaltyTier', 'totalVisits', 'totalSpentInr', 'lastVisitDaysAgo', 'lastVisitLabel', 'updatedAt']);
+        allow delete: if isValidId(parlourId) && isValidId(customerId) && (isOwner(parlourId) || isAdmin());
+      }
+
+      // Appointments & Waitlist subcollection
+      match /appointments/{appointmentId} {
+        allow get: if isValidId(parlourId) && isValidId(appointmentId) && (isOwner(parlourId) || isAdmin());
+        allow list: if isValidId(parlourId) && (isOwner(parlourId) || isAdmin());
+        allow create: if isValidId(parlourId) && isValidId(appointmentId) && isOwner(parlourId) &&
+                         incoming().keys().hasAll(['customerId', 'customerName', 'customerPhone', 'serviceId', 'serviceName', 'servicePriceInr', 'staffId', 'staffName', 'dateIso', 'timeSlot', 'status', 'source', 'reminder24hSent', 'reminder2hSent', 'reviewRequested', 'notes', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['customerId', 'customerName', 'customerPhone', 'serviceId', 'serviceName', 'servicePriceInr', 'staffId', 'staffName', 'dateIso', 'timeSlot', 'status', 'source', 'reminder24hSent', 'reminder2hSent', 'reviewRequested', 'notes', 'createdAt', 'updatedAt']) &&
+                         isValidAppointment(incoming());
+        allow update: if isValidId(parlourId) && isValidId(appointmentId) && (isOwner(parlourId) || isAdmin()) &&
+                         isValidAppointment(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'serviceId', 'serviceName', 'servicePriceInr', 'staffId', 'staffName',
+                           'dateIso', 'timeSlot', 'status', 'reminder24hSent', 'reminder2hSent',
+                           'reviewRequested', 'notes', 'updatedAt'
+                         ]);
+        allow delete: if isValidId(parlourId) && isValidId(appointmentId) && (isOwner(parlourId) || isAdmin());
+      }
+
+      // Missed Calls subcollection
+      match /missedCalls/{callId} {
+        allow get: if isValidId(parlourId) && isValidId(callId) && (isOwner(parlourId) || isAdmin());
+        allow list: if isValidId(parlourId) && (isOwner(parlourId) || isAdmin());
+        allow create: if isValidId(parlourId) && isValidId(callId) && isOwner(parlourId) &&
+                         incoming().keys().hasAll(['callerPhone', 'callerName', 'knownCustomer', 'callTimeLabel', 'whatsappFollowUpSent', 'followUpMessage', 'customerReplied', 'conversionStatus', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['callerPhone', 'callerName', 'knownCustomer', 'callTimeLabel', 'whatsappFollowUpSent', 'followUpMessage', 'customerReplied', 'conversionStatus', 'createdAt', 'updatedAt']) &&
+                         isValidMissedCallLog(incoming());
+        allow update: if isValidId(parlourId) && isValidId(callId) && (isOwner(parlourId) || isAdmin()) &&
+                         isValidMissedCallLog(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['callerName', 'knownCustomer', 'whatsappFollowUpSent', 'followUpMessage', 'customerReplied', 'conversionStatus', 'updatedAt']);
+        allow delete: if isValidId(parlourId) && isValidId(callId) && (isOwner(parlourId) || isAdmin());
+      }
+
+      // Automations subcollection
+      match /automations/{automationId} {
+        allow get: if isValidId(parlourId) && isValidId(automationId) && (isOwner(parlourId) || isAdmin());
+        allow list: if isValidId(parlourId) && (isOwner(parlourId) || isAdmin());
+        allow create: if isValidId(parlourId) && isValidId(automationId) && isOwner(parlourId) &&
+                         incoming().keys().hasAll(['ruleKey', 'title', 'subtitle', 'category', 'enabled', 'triggerCondition', 'messageTemplate', 'totalSent', 'successCount', 'failureCount', 'lastRunLabel', 'mode', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['ruleKey', 'title', 'subtitle', 'category', 'enabled', 'triggerCondition', 'messageTemplate', 'totalSent', 'successCount', 'failureCount', 'lastRunLabel', 'mode', 'createdAt', 'updatedAt']) &&
+                         isValidAutomationRule(incoming());
+        allow update: if isValidId(parlourId) && isValidId(automationId) && (isOwner(parlourId) || isAdmin()) &&
+                         isValidAutomationRule(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().ruleKey == existing().ruleKey &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['enabled', 'triggerCondition', 'messageTemplate', 'totalSent', 'successCount', 'failureCount', 'lastRunLabel', 'mode', 'updatedAt']);
+        allow delete: if isValidId(parlourId) && isValidId(automationId) && (isOwner(parlourId) || isAdmin());
+      }
+
+      // Marketing Campaigns subcollection
+      match /campaigns/{campaignId} {
+        allow get: if isValidId(parlourId) && isValidId(campaignId) && (isOwner(parlourId) || isAdmin());
+        allow list: if isValidId(parlourId) && (isOwner(parlourId) || isAdmin());
+        allow create: if isValidId(parlourId) && isValidId(campaignId) && isOwner(parlourId) &&
+                         incoming().keys().hasAll(['title', 'campaignType', 'festivalTag', 'targetSegment', 'discountOffer', 'messageBody', 'scheduledDateLabel', 'status', 'recipientsCount', 'responsesCount', 'conversionsCount', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['title', 'campaignType', 'festivalTag', 'targetSegment', 'discountOffer', 'messageBody', 'scheduledDateLabel', 'status', 'recipientsCount', 'responsesCount', 'conversionsCount', 'createdAt', 'updatedAt']) &&
+                         isValidMarketingCampaign(incoming());
+        allow update: if isValidId(parlourId) && isValidId(campaignId) && (isOwner(parlourId) || isAdmin()) &&
+                         isValidMarketingCampaign(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'festivalTag', 'targetSegment', 'discountOffer', 'messageBody', 'scheduledDateLabel', 'status', 'recipientsCount', 'responsesCount', 'conversionsCount', 'updatedAt']);
+        allow delete: if isValidId(parlourId) && isValidId(campaignId) && (isOwner(parlourId) || isAdmin());
+      }
+
+      // Reviews subcollection
+      match /reviews/{reviewId} {
+        allow get: if isValidId(parlourId) && isValidId(reviewId) && (isOwner(parlourId) || isAdmin());
+        allow list: if isValidId(parlourId) && (isOwner(parlourId) || isAdmin());
+        allow create: if isValidId(parlourId) && isValidId(reviewId) && isOwner(parlourId) &&
+                         incoming().keys().hasAll(['customerName', 'customerPhone', 'serviceName', 'rating', 'comment', 'followUpStatus', 'aiReplyDraft', 'googleReviewSent', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['customerName', 'customerPhone', 'serviceName', 'rating', 'comment', 'followUpStatus', 'aiReplyDraft', 'googleReviewSent', 'createdAt', 'updatedAt']) &&
+                         isValidCustomerReview(incoming());
+        allow update: if isValidId(parlourId) && isValidId(reviewId) && (isOwner(parlourId) || isAdmin()) &&
+                         isValidCustomerReview(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['followUpStatus', 'aiReplyDraft', 'googleReviewSent', 'updatedAt']);
+        allow delete: if isValidId(parlourId) && isValidId(reviewId) && (isOwner(parlourId) || isAdmin());
+      }
+
+      // WhatsApp messages subcollection
+      match /messages/{messageId} {
+        allow get: if isValidId(parlourId) && isValidId(messageId) && (isOwner(parlourId) || isAdmin());
+        allow list: if isValidId(parlourId) && (isOwner(parlourId) || isAdmin());
+        allow create: if isValidId(parlourId) && isValidId(messageId) && isOwner(parlourId) &&
+                         incoming().keys().hasAll(['customerName', 'customerPhone', 'direction', 'body', 'deliveryStatus', 'humanHandover', 'timestampLabel', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['customerName', 'customerPhone', 'direction', 'body', 'deliveryStatus', 'humanHandover', 'timestampLabel', 'createdAt', 'updatedAt']) &&
+                         isValidWhatsAppMessage(incoming());
+        allow update: if isValidId(parlourId) && isValidId(messageId) && (isOwner(parlourId) || isAdmin()) &&
+                         isValidWhatsAppMessage(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['deliveryStatus', 'humanHandover', 'updatedAt']);
+        allow delete: if isValidId(parlourId) && isValidId(messageId) && (isOwner(parlourId) || isAdmin());
+      }
+    }
+  }
+}

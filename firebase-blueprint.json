@@ -1,0 +1,263 @@
+{
+  "entities": {
+    "ParlourProfile": {
+      "title": "ParlourProfile",
+      "description": "Tenant beauty parlour account, business configuration, WhatsApp & telephony settings, and subscription state.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "description": "Firebase Auth UID of the parlour owner" },
+        "parlourName": { "type": "string", "description": "Display name of the beauty parlour" },
+        "ownerName": { "type": "string", "description": "Owner full name" },
+        "ownerEmail": { "type": "string", "description": "Owner email address" },
+        "phone": { "type": "string", "description": "Parlour contact phone number" },
+        "address": { "type": "string", "description": "Street address of the parlour" },
+        "city": { "type": "string", "description": "City in India" },
+        "latitude": { "type": "number", "description": "Parlour latitude coordinate for Google Maps" },
+        "longitude": { "type": "number", "description": "Parlour longitude coordinate for Google Maps" },
+        "operatingHours": { "type": "string", "description": "Daily business hours" },
+        "logoUri": { "type": "string", "description": "Optional local or content URI for parlour logo" },
+        "googleReviewLink": { "type": "string", "description": "Google Business review URL" },
+        "whatsappBusinessNumber": { "type": "string", "description": "WhatsApp Business phone number" },
+        "whatsappWebhookUrl": { "type": "string", "description": "Configured webhook callback URL" },
+        "whatsappMode": { "type": "string", "enum": ["SANDBOX", "LIVE"] },
+        "telephonyProvider": { "type": "string", "description": "Missed call telephony provider name" },
+        "telephonyMode": { "type": "string", "enum": ["SANDBOX", "LIVE"] },
+        "reminder24hEnabled": { "type": "boolean" },
+        "reminder2hEnabled": { "type": "boolean" },
+        "subscriptionPlan": { "type": "string", "enum": ["FREE", "GROWTH", "PRO"] },
+        "paymentStatus": { "type": "string", "enum": ["TRIAL", "ACTIVE", "PAST_DUE"] },
+        "accountStatus": { "type": "string", "enum": ["ACTIVE", "SUSPENDED"] },
+        "onboardingComplete": { "type": "boolean" },
+        "automationRunsCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()" }
+      },
+      "required": [
+        "ownerUid", "parlourName", "ownerName", "ownerEmail", "phone", "address", "city",
+        "operatingHours", "whatsappMode", "telephonyMode", "reminder24hEnabled",
+        "reminder2hEnabled", "subscriptionPlan", "paymentStatus", "accountStatus",
+        "onboardingComplete", "automationRunsCount", "createdAt", "updatedAt"
+      ]
+    },
+    "SalonService": {
+      "title": "SalonService",
+      "description": "Service catalog item offered by the beauty parlour.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "category": { "type": "string" },
+        "priceInr": { "type": "integer" },
+        "durationMins": { "type": "integer" },
+        "description": { "type": "string" },
+        "available": { "type": "boolean" },
+        "bookingCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "category", "priceInr", "durationMins", "description", "available", "bookingCount", "createdAt", "updatedAt"]
+    },
+    "StaffMember": {
+      "title": "StaffMember",
+      "description": "Beauty parlour beautician or stylist profile.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "role": { "type": "string" },
+        "specialization": { "type": "string" },
+        "phone": { "type": "string" },
+        "workingHours": { "type": "string" },
+        "avatarColorHex": { "type": "string" },
+        "active": { "type": "boolean" },
+        "appointmentsCompleted": { "type": "integer" },
+        "rating": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "role", "specialization", "phone", "workingHours", "avatarColorHex", "active", "appointmentsCompleted", "rating", "createdAt", "updatedAt"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Beauty parlour customer CRM profile.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "phone": { "type": "string" },
+        "birthdayMmDd": { "type": "string" },
+        "notes": { "type": "string" },
+        "preferredStaffName": { "type": "string" },
+        "loyaltyTier": { "type": "string", "enum": ["NEW", "REGULAR", "VIP", "INACTIVE"] },
+        "totalVisits": { "type": "integer" },
+        "totalSpentInr": { "type": "integer" },
+        "lastVisitDaysAgo": { "type": "integer" },
+        "lastVisitLabel": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "phone", "birthdayMmDd", "notes", "preferredStaffName", "loyaltyTier", "totalVisits", "totalSpentInr", "lastVisitDaysAgo", "lastVisitLabel", "createdAt", "updatedAt"]
+    },
+    "Appointment": {
+      "title": "Appointment",
+      "description": "Booked, pending, waitlisted, completed, or cancelled appointment.",
+      "type": "object",
+      "properties": {
+        "customerId": { "type": "string" },
+        "customerName": { "type": "string" },
+        "customerPhone": { "type": "string" },
+        "serviceId": { "type": "string" },
+        "serviceName": { "type": "string" },
+        "servicePriceInr": { "type": "integer" },
+        "staffId": { "type": "string" },
+        "staffName": { "type": "string" },
+        "dateIso": { "type": "string" },
+        "timeSlot": { "type": "string" },
+        "status": { "type": "string", "enum": ["CONFIRMED", "PENDING", "COMPLETED", "CANCELLED", "WAITLIST"] },
+        "source": { "type": "string", "enum": ["AI_CHAT", "MISSED_CALL", "MANUAL", "WHATSAPP"] },
+        "reminder24hSent": { "type": "boolean" },
+        "reminder2hSent": { "type": "boolean" },
+        "reviewRequested": { "type": "boolean" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["customerId", "customerName", "customerPhone", "serviceId", "serviceName", "servicePriceInr", "staffId", "staffName", "dateIso", "timeSlot", "status", "source", "reminder24hSent", "reminder2hSent", "reviewRequested", "notes", "createdAt", "updatedAt"]
+    },
+    "MissedCallLog": {
+      "title": "MissedCallLog",
+      "description": "Missed call event with automated WhatsApp follow-up and booking conversion status.",
+      "type": "object",
+      "properties": {
+        "callerPhone": { "type": "string" },
+        "callerName": { "type": "string" },
+        "knownCustomer": { "type": "boolean" },
+        "callTimeLabel": { "type": "string" },
+        "whatsappFollowUpSent": { "type": "boolean" },
+        "followUpMessage": { "type": "string" },
+        "customerReplied": { "type": "boolean" },
+        "conversionStatus": { "type": "string", "enum": ["NEW", "FOLLOWUP_SENT", "REPLIED", "BOOKED", "CLOSED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["callerPhone", "callerName", "knownCustomer", "callTimeLabel", "whatsappFollowUpSent", "followUpMessage", "customerReplied", "conversionStatus", "createdAt", "updatedAt"]
+    },
+    "AutomationRule": {
+      "title": "AutomationRule",
+      "description": "Individual automation control card configuration and execution metrics.",
+      "type": "object",
+      "properties": {
+        "ruleKey": { "type": "string" },
+        "title": { "type": "string" },
+        "subtitle": { "type": "string" },
+        "category": { "type": "string" },
+        "enabled": { "type": "boolean" },
+        "triggerCondition": { "type": "string" },
+        "messageTemplate": { "type": "string" },
+        "totalSent": { "type": "integer" },
+        "successCount": { "type": "integer" },
+        "failureCount": { "type": "integer" },
+        "lastRunLabel": { "type": "string" },
+        "mode": { "type": "string", "enum": ["SANDBOX", "LIVE"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ruleKey", "title", "subtitle", "category", "enabled", "triggerCondition", "messageTemplate", "totalSent", "successCount", "failureCount", "lastRunLabel", "mode", "createdAt", "updatedAt"]
+    },
+    "MarketingCampaign": {
+      "title": "MarketingCampaign",
+      "description": "Birthday, festival, win-back, or custom WhatsApp marketing campaign.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "campaignType": { "type": "string", "enum": ["BIRTHDAY", "FESTIVAL", "WINBACK", "CUSTOM"] },
+        "festivalTag": { "type": "string" },
+        "targetSegment": { "type": "string" },
+        "discountOffer": { "type": "string" },
+        "messageBody": { "type": "string" },
+        "scheduledDateLabel": { "type": "string" },
+        "status": { "type": "string", "enum": ["DRAFT", "SCHEDULED", "SENT"] },
+        "recipientsCount": { "type": "integer" },
+        "responsesCount": { "type": "integer" },
+        "conversionsCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "campaignType", "festivalTag", "targetSegment", "discountOffer", "messageBody", "scheduledDateLabel", "status", "recipientsCount", "responsesCount", "conversionsCount", "createdAt", "updatedAt"]
+    },
+    "CustomerReview": {
+      "title": "CustomerReview",
+      "description": "Post-appointment feedback, rating, Google review tracking, and follow-up state.",
+      "type": "object",
+      "properties": {
+        "customerName": { "type": "string" },
+        "customerPhone": { "type": "string" },
+        "serviceName": { "type": "string" },
+        "rating": { "type": "integer" },
+        "comment": { "type": "string" },
+        "followUpStatus": { "type": "string", "enum": ["NONE", "NEEDS_FOLLOWUP", "RESOLVED"] },
+        "aiReplyDraft": { "type": "string" },
+        "googleReviewSent": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["customerName", "customerPhone", "serviceName", "rating", "comment", "followUpStatus", "aiReplyDraft", "googleReviewSent", "createdAt", "updatedAt"]
+    },
+    "WhatsAppMessage": {
+      "title": "WhatsAppMessage",
+      "description": "WhatsApp AI receptionist and customer communication log.",
+      "type": "object",
+      "properties": {
+        "customerName": { "type": "string" },
+        "customerPhone": { "type": "string" },
+        "direction": { "type": "string", "enum": ["INBOUND", "OUTBOUND_AI", "OUTBOUND_HUMAN"] },
+        "body": { "type": "string" },
+        "deliveryStatus": { "type": "string", "enum": ["SANDBOX_QUEUED", "DELIVERED", "READ", "FAILED"] },
+        "humanHandover": { "type": "boolean" },
+        "timestampLabel": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["customerName", "customerPhone", "direction", "body", "deliveryStatus", "humanHandover", "timestampLabel", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/parlours/{parlourId}": {
+      "schema": { "$ref": "#/entities/ParlourProfile" },
+      "description": "Tenant beauty parlour document keyed by owner UID"
+    },
+    "/parlours/{parlourId}/services/{serviceId}": {
+      "schema": { "$ref": "#/entities/SalonService" },
+      "description": "Services offered by this parlour"
+    },
+    "/parlours/{parlourId}/staff/{staffId}": {
+      "schema": { "$ref": "#/entities/StaffMember" },
+      "description": "Staff members working at this parlour"
+    },
+    "/parlours/{parlourId}/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/Customer" },
+      "description": "Customer CRM profiles isolated to this parlour"
+    },
+    "/parlours/{parlourId}/appointments/{appointmentId}": {
+      "schema": { "$ref": "#/entities/Appointment" },
+      "description": "Appointments, reminders, and waitlist records for this parlour"
+    },
+    "/parlours/{parlourId}/missedCalls/{callId}": {
+      "schema": { "$ref": "#/entities/MissedCallLog" },
+      "description": "Missed call automation log for this parlour"
+    },
+    "/parlours/{parlourId}/automations/{automationId}": {
+      "schema": { "$ref": "#/entities/AutomationRule" },
+      "description": "9 automation workflows for this parlour"
+    },
+    "/parlours/{parlourId}/campaigns/{campaignId}": {
+      "schema": { "$ref": "#/entities/MarketingCampaign" },
+      "description": "Birthday, festival, and win-back campaigns for this parlour"
+    },
+    "/parlours/{parlourId}/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/CustomerReview" },
+      "description": "Customer ratings and review follow-up tracking"
+    },
+    "/parlours/{parlourId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/WhatsAppMessage" },
+      "description": "WhatsApp AI receptionist message history and handover logs"
+    }
+  }
+}

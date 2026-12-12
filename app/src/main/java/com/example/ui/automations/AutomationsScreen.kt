@@ -1,0 +1,593 @@
+package com.example.ui.automations
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Forum
+import androidx.compose.material.icons.filled.PhoneMissed
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.example.data.AutomationRule
+import com.example.data.MissedCallLog
+import com.example.data.WhatsAppMessage
+import com.example.ui.components.GlowCard
+import com.example.ui.components.StatusPill
+import com.example.ui.components.statusColors
+import com.example.ui.theme.BlushContainer
+import com.example.ui.theme.BlushPink
+import com.example.ui.theme.ForestGreen
+import com.example.ui.theme.ForestGreenContainer
+import com.example.ui.theme.StatusAmber
+import com.example.ui.theme.StatusAmberBg
+import com.example.ui.theme.StatusEmerald
+import com.example.ui.theme.StatusEmeraldBg
+import com.example.ui.theme.StatusRose
+import com.example.ui.theme.WarmSand
+
+@Composable
+fun AutomationsScreen(
+    automations: List<AutomationRule>,
+    missedCalls: List<MissedCallLog>,
+    messages: List<WhatsAppMessage>,
+    isGeneratingCopy: Boolean,
+    initialSubTab: Int = 0,
+    onToggleAutomation: (AutomationRule, Boolean) -> Unit,
+    onSaveAutomationTemplate: (AutomationRule, String, String) -> Unit,
+    onImproveTemplateWithAi: (AutomationRule, (String) -> Unit) -> Unit,
+    onSimulateMissedCall: (String) -> Unit,
+    onTriggerMissedCallFollowUp: (MissedCallLog) -> Unit,
+    onMarkMissedCallStatus: (MissedCallLog, String) -> Unit,
+    onSendManualWhatsApp: (String, String, String) -> Unit,
+) {
+    var selectedSubTab by remember(initialSubTab) { mutableIntStateOf(initialSubTab) }
+    var editingRule by remember { mutableStateOf<AutomationRule?>(null) }
+    var showSimulateCallDialog by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        SingleChoiceSegmentedButtonRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("automations_segment_row"),
+        ) {
+            listOf("Control Centre (${automations.count { it.enabled }})", "Missed Calls", "WhatsApp Log").forEachIndexed { idx, label ->
+                SegmentedButton(
+                    selected = selectedSubTab == idx,
+                    onClick = { selectedSubTab = idx },
+                    shape = SegmentedButtonDefaults.itemShape(index = idx, count = 3),
+                ) {
+                    Text(label, maxLines = 1, style = MaterialTheme.typography.labelMedium)
+                }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        when (selectedSubTab) {
+            0 -> AutomationControlCentreList(
+                automations = automations,
+                onToggle = onToggleAutomation,
+                onConfigure = { editingRule = it },
+            )
+
+            1 -> MissedCallManagementPane(
+                missedCalls = missedCalls,
+                onOpenSimulate = { showSimulateCallDialog = true },
+                onTriggerFollowUp = onTriggerMissedCallFollowUp,
+                onMarkStatus = onMarkMissedCallStatus,
+            )
+
+            2 -> WhatsAppHistoryPane(
+                messages = messages,
+                onSendManual = onSendManualWhatsApp,
+            )
+        }
+    }
+
+    editingRule?.let { rule ->
+        EditAutomationDialog(
+            rule = rule,
+            isGeneratingCopy = isGeneratingCopy,
+            onImproveWithAi = { callback -> onImproveTemplateWithAi(rule, callback) },
+            onDismiss = { editingRule = null },
+            onSave = { trigger, template ->
+                onSaveAutomationTemplate(rule, trigger, template)
+                editingRule = null
+            },
+        )
+    }
+
+    if (showSimulateCallDialog) {
+        var phoneInput by remember { mutableStateOf("+91 98192 55410") }
+        AlertDialog(
+            onDismissRequest = { showSimulateCallDialog = false },
+            title = { Text("Simulate Incoming Missed Call") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Sandbox Telephony Mode: Test how GlowDesk detects a missed call, matches existing CRM guests, and auto-triggers a WhatsApp booking link.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedTextField(
+                        value = phoneInput,
+                        onValueChange = { phoneInput = it },
+                        label = { Text("Caller Phone Number") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onSimulateMissedCall(phoneInput)
+                        showSimulateCallDialog = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = ForestGreen),
+                ) {
+                    Text("Trigger Missed Call")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSimulateCallDialog = false }) { Text("Cancel") }
+            },
+        )
+    }
+}
+
+@Composable
+private fun AutomationControlCentreList(
+    automations: List<AutomationRule>,
+    onToggle: (AutomationRule, Boolean) -> Unit,
+    onConfigure: (AutomationRule) -> Unit,
+) {
+    LazyColumn(
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(bottom = 84.dp),
+        modifier = Modifier.testTag("automation_control_list"),
+    ) {
+        item {
+            Surface(
+                color = ForestGreenContainer.copy(alpha = 0.6f),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Icon(Icons.Default.Bolt, contentDescription = null, tint = ForestGreen)
+                    Column {
+                        Text(
+                            text = "9 Salon Automation Engines Ready",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = ForestGreen,
+                        )
+                        Text(
+                            text = "Toggle any workflow ON/OFF or customize its WhatsApp message template with Gemini AI.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+
+        items(automations.sortedBy { it.id }, key = { it.id }) { rule ->
+            val (modeBg, modeFg) = statusColors(rule.mode)
+            GlowCard(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(rule.title, style = MaterialTheme.typography.titleMedium)
+                            }
+                            Text(
+                                text = rule.subtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = rule.enabled,
+                            onCheckedChange = { onToggle(rule, it) },
+                            modifier = Modifier.testTag("automation_switch_${rule.ruleKey}"),
+                        )
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        StatusPill(rule.category, BlushContainer, BlushPink)
+                        StatusPill(if (rule.mode == "LIVE") "LIVE" else "SANDBOX", modeBg, modeFg)
+                        StatusPill("Last: ${rule.lastRunLabel.ifBlank { "Ready" }}", WarmSand, MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+
+                    Surface(
+                        color = WarmSand.copy(alpha = 0.65f),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = "Trigger: ${rule.triggerCondition}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = ForestGreen,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = "\"${rule.messageTemplate}\"",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text("Sent: ${rule.totalSent}", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                            Text("OK: ${rule.successCount}", style = MaterialTheme.typography.labelMedium, color = StatusEmerald)
+                            Text("Fail: ${rule.failureCount}", style = MaterialTheme.typography.labelMedium, color = if (rule.failureCount > 0) StatusRose else MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        OutlinedButton(
+                            onClick = { onConfigure(rule) },
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        ) {
+                            Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text("Configure", style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MissedCallManagementPane(
+    missedCalls: List<MissedCallLog>,
+    onOpenSimulate: () -> Unit,
+    onTriggerFollowUp: (MissedCallLog) -> Unit,
+    onMarkStatus: (MissedCallLog, String) -> Unit,
+) {
+    LazyColumn(
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(bottom = 84.dp),
+        modifier = Modifier.testTag("missed_calls_list"),
+    ) {
+        item {
+            GlowCard(
+                containerColor = StatusAmberBg.copy(alpha = 0.7f),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Missed Call Recovery", style = MaterialTheme.typography.titleMedium, color = StatusAmber)
+                        Text(
+                            text = "Telephony Sandbox active • Converts missed calls into WhatsApp bookings.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Button(
+                        onClick = onOpenSimulate,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = ForestGreen),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier.testTag("simulate_missed_call_cta"),
+                    ) {
+                        Icon(Icons.Default.PhoneMissed, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Simulate Call")
+                    }
+                }
+            }
+        }
+
+        items(missedCalls, key = { it.id }) { call ->
+            val (bg, fg) = statusColors(call.conversionStatus)
+            GlowCard(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(call.callerName, style = MaterialTheme.typography.titleMedium)
+                            Text("${call.callerPhone} • ${call.callTimeLabel}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        StatusPill(call.conversionStatus.replace("_", " "), bg, fg)
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        StatusPill(
+                            if (call.knownCustomer) "Existing CRM Guest" else "New Lead",
+                            if (call.knownCustomer) ForestGreenContainer else BlushContainer,
+                            if (call.knownCustomer) ForestGreen else BlushPink,
+                        )
+                        StatusPill(
+                            if (call.customerReplied) "Customer Replied" else "Awaiting Reply",
+                            if (call.customerReplied) StatusEmeraldBg else WarmSand,
+                            if (call.customerReplied) StatusEmerald else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+
+                    if (call.followUpMessage.isNotBlank()) {
+                        Surface(
+                            color = WarmSand.copy(alpha = 0.7f),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = "Auto-WhatsApp: \"${call.followUpMessage}\"",
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.padding(10.dp),
+                            )
+                        }
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (!call.whatsappFollowUpSent) {
+                            Button(
+                                onClick = { onTriggerFollowUp(call) },
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = ForestGreen),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            ) {
+                                Text("Send WhatsApp Link")
+                            }
+                        }
+                        if (call.conversionStatus != "BOOKED") {
+                            if (!call.customerReplied) {
+                                OutlinedButton(
+                                    onClick = { onMarkStatus(call, "REPLIED") },
+                                    shape = RoundedCornerShape(12.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                ) {
+                                    Text("Mark Replied")
+                                }
+                            }
+                            Button(
+                                onClick = { onMarkStatus(call, "BOOKED") },
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = BlushPink),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            ) {
+                                Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Convert to Booking")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WhatsAppHistoryPane(
+    messages: List<WhatsAppMessage>,
+    onSendManual: (String, String, String) -> Unit,
+) {
+    var recipient by remember { mutableStateOf("Pooja Malhotra") }
+    var bodyText by remember { mutableStateOf("") }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Surface(
+            color = StatusAmberBg,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(
+                text = "WhatsApp Business Cloud API is in Sandbox Mode. Messages below are logged locally in Firestore until live Meta credentials are connected.",
+                style = MaterialTheme.typography.bodySmall,
+                color = StatusAmber,
+                modifier = Modifier.padding(10.dp),
+            )
+        }
+
+        Spacer(Modifier.height(10.dp))
+
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(bottom = 12.dp),
+        ) {
+            items(messages, key = { it.id }) { msg ->
+                val (sBg, sFg) = statusColors(msg.deliveryStatus)
+                val dirLabel = when (msg.direction) {
+                    "INBOUND" -> "Customer Inbound"
+                    "OUTBOUND_HUMAN" -> "Owner Handover"
+                    else -> "AI Receptionist"
+                }
+                GlowCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Icon(Icons.Default.Forum, contentDescription = null, tint = ForestGreen, modifier = Modifier.size(16.dp))
+                                Text(msg.customerName, style = MaterialTheme.typography.titleSmall)
+                            }
+                            StatusPill(msg.deliveryStatus.replace("_", " "), sBg, sFg)
+                        }
+                        Text(msg.body, style = MaterialTheme.typography.bodyMedium)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(dirLabel, style = MaterialTheme.typography.labelSmall, color = BlushPink, fontWeight = FontWeight.SemiBold)
+                            Text(msg.timestampLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Manual Handover Quick Sender
+        GlowCard(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Quick Human Handover Reply (Sandbox)", style = MaterialTheme.typography.labelLarge, color = ForestGreen)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = bodyText,
+                        onValueChange = { bodyText = it },
+                        placeholder = { Text("Write reply to $recipient...") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Button(
+                        onClick = {
+                            onSendManual(recipient, "+91 98192 55410", bodyText)
+                            bodyText = ""
+                        },
+                        enabled = bodyText.isNotBlank(),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = ForestGreen),
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send manual reply", modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EditAutomationDialog(
+    rule: AutomationRule,
+    isGeneratingCopy: Boolean,
+    onImproveWithAi: ((String) -> Unit) -> Unit,
+    onDismiss: () -> Unit,
+    onSave: (String, String) -> Unit,
+) {
+    var trigger by remember { mutableStateOf(rule.triggerCondition) }
+    var template by remember { mutableStateOf(rule.messageTemplate) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Configure ${rule.title}") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = trigger,
+                    onValueChange = { trigger = it },
+                    label = { Text("Trigger Condition") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = template,
+                    onValueChange = { template = it },
+                    label = { Text("WhatsApp Message Template") },
+                    minLines = 3,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedButton(
+                    onClick = { onImproveWithAi { improved -> template = improved } },
+                    enabled = !isGeneratingCopy,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    if (isGeneratingCopy) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Polishing with Gemini...")
+                    } else {
+                        Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = BlushPink, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Polish Template with Gemini AI")
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSave(trigger, template) },
+                colors = ButtonDefaults.buttonColors(containerColor = ForestGreen),
+            ) {
+                Text("Save Changes")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
+    )
+}
