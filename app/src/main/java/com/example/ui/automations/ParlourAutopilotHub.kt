@@ -70,6 +70,9 @@ import com.example.ui.theme.ChampagneContainer
 import com.example.ui.theme.ChampagneGold
 import com.example.ui.theme.ForestGreen
 import com.example.ui.theme.ForestGreenContainer
+import com.example.ui.theme.MintGlow
+import com.example.ui.theme.ObsidianDark
+import com.example.ui.theme.SoftMist
 import com.example.ui.theme.StatusEmerald
 import com.example.ui.theme.StatusEmeraldBg
 import com.example.ui.theme.StatusRose
@@ -109,149 +112,146 @@ fun ParlourAutopilotHub(
         if (hinglishMode) "Offers + Birthday + Review" else "Offers, Birthdays & Reviews",
     )
 
-    Box(modifier = Modifier.fillMaxSize().background(WarmCream)) {
-        LotusPetalBackdrop(modifier = Modifier.fillMaxSize())
+    val rescuedValueInr = (missedCalls.count { it.whatsappFollowUpSent || it.conversionStatus == "BOOKED" } * 800).coerceAtLeast(2400)
 
-        Column(
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(ObsidianDark)
+            .testTag("parlour_autopilot_hub"),
+    ) {
+        // Obsidian Dark Top Header (matches Bottom-Middle mockup)
+        Row(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = if (isWideScreen) 20.dp else 14.dp, vertical = 12.dp)
-                .testTag("parlour_autopilot_hub"),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .fillMaxWidth()
+                .padding(horizontal = if (isWideScreen) 24.dp else 20.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Top Autopilot Header + Hinglish/English Switch
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = if (hinglishMode) "4 Cheezein Automatic" else "Active Salon Autopilot",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color.White.copy(alpha = 0.65f),
+                )
+                Text(
+                    text = "₹$rescuedValueInr rescued",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+
+            Surface(
+                shape = CircleShape,
+                color = Color.White.copy(alpha = 0.12f),
+                modifier = Modifier
+                    .clickable(onClick = onToggleHinglish)
+                    .testTag("hinglish_mode_toggle"),
             ) {
                 Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = ForestGreen,
-                    ) {
-                        Text(
-                            text = if (hinglishMode) "4 cheezein automatic" else "4-Pillar Autopilot",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        )
-                    }
-                    if (isWideScreen) {
-                        Text(
-                            text = parlour.parlourName.ifBlank { "Glow Beauty Parlour" },
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onBackground,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                    Icon(Icons.Default.Translate, contentDescription = null, tint = MintGlow, modifier = Modifier.size(16.dp))
+                    Text(
+                        text = if (hinglishMode) "Hinglish" else "English",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                    )
                 }
+            }
+        }
 
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    modifier = Modifier
-                        .clickable(onClick = onToggleHinglish)
-                        .testTag("hinglish_mode_toggle"),
-                ) {
+        // Curved Pure White Sheet sliding up over the dark header
+        Surface(
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            color = Color.White,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = if (isWideScreen) 20.dp else 14.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                // 4 Sleek Pillar Selector Cards
+                if (isWideScreen) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Icon(Icons.Default.Translate, contentDescription = null, tint = ForestGreen, modifier = Modifier.size(16.dp))
-                        Text(
-                            text = if (hinglishMode) "Hinglish" else "English",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = ForestGreen,
-                        )
-                    }
-                }
-            }
-
-            // 4 Numbered Pillar Selector Pills (matching video progress dots & numbered pills)
-            if (isWideScreen) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    pillarTitles.forEachIndexed { idx, title ->
-                        val active = selectedPillar == idx
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = if (active) ForestGreen else MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, if (active) ForestGreen else MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier
-                                .weight(1f)
-                                .clickable { selectedPillar = idx }
-                                .testTag("autopilot_pillar_tab_${idx + 1}"),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        pillarTitles.forEachIndexed { idx, title ->
+                            val active = selectedPillar == idx
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = if (active) ObsidianDark else SoftMist,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable { selectedPillar = idx }
+                                    .testTag("autopilot_pillar_tab_${idx + 1}"),
                             ) {
-                                NumberedPillarBadge(
-                                    number = idx + 1,
-                                    backgroundColor = if (active) Color.White else BlushPink,
-                                    contentColor = if (active) ForestGreen else Color.White,
-                                )
-                                Text(
-                                    text = title,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = if (active) Color.White else MaterialTheme.colorScheme.onSurface,
-                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    NumberedPillarBadge(
+                                        number = idx + 1,
+                                        backgroundColor = if (active) MintGlow else Color.White,
+                                        contentColor = ObsidianDark,
+                                    )
+                                    Text(
+                                        text = title,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = if (active) Color.White else ObsidianDark,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(pillarTitles.indices.toList()) { idx ->
+                            val active = selectedPillar == idx
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (active) ObsidianDark else SoftMist,
+                                modifier = Modifier
+                                    .clickable { selectedPillar = idx }
+                                    .testTag("autopilot_pillar_tab_${idx + 1}"),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    NumberedPillarBadge(
+                                        number = idx + 1,
+                                        backgroundColor = if (active) MintGlow else Color.White,
+                                        contentColor = ObsidianDark,
+                                    )
+                                    Text(
+                                        text = pillarTitles[idx],
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (active) Color.White else ObsidianDark,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
                             }
                         }
                     }
                 }
-            } else {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(pillarTitles.indices.toList()) { idx ->
-                        val active = selectedPillar == idx
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = if (active) ForestGreen else MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, if (active) ForestGreen else MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier
-                                .clickable { selectedPillar = idx }
-                                .testTag("autopilot_pillar_tab_${idx + 1}"),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                NumberedPillarBadge(
-                                    number = idx + 1,
-                                    backgroundColor = if (active) Color.White else BlushPink,
-                                    contentColor = if (active) ForestGreen else Color.White,
-                                )
-                                Text(
-                                    text = pillarTitles[idx],
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (active) Color.White else MaterialTheme.colorScheme.onSurface,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
 
-            // Active Pillar Content
-            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                // Active Pillar Content
+                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 when (selectedPillar) {
                     0 -> MissedCallBookingPillar(
                         parlourName = parlour.parlourName.ifBlank { "Glow Beauty Parlour" },
@@ -288,6 +288,7 @@ fun ParlourAutopilotHub(
                         onSendBirthdayWish = onSendBirthdayWish,
                         onSendStarReview = onSendStarReview,
                     )
+                }
                 }
             }
         }

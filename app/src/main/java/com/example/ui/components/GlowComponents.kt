@@ -67,18 +67,207 @@ import com.example.ui.theme.WarmSand
 @Composable
 fun GlowCard(
     modifier: Modifier = Modifier,
-    containerColor: Color = MaterialTheme.colorScheme.surface,
+    containerColor: Color = Color(0xFFF4F6F9),
     content: @Composable () -> Unit,
 ) {
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(18.dp),
         color = containerColor,
-        tonalElevation = 1.dp,
+        tonalElevation = 0.dp,
         shadowElevation = 0.dp,
-        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant),
         content = content,
     )
+}
+
+@Composable
+fun MintHeroPassCard(
+    topLabel: String,
+    mainValue: String,
+    bottomTitle: String,
+    bottomSubtitle: String,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(22.dp))
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(Color(0xFF5CEFA8), Color(0xFF1AC7C0)),
+                ),
+            ),
+    ) {
+        // Signature white geometric ring motif on the right edge (matching reference card)
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val ringCenter = Offset(size.width * 0.90f, size.height * 0.56f)
+            drawCircle(
+                color = Color.White.copy(alpha = 0.92f),
+                radius = size.height * 0.36f,
+                center = ringCenter,
+                style = Stroke(width = size.height * 0.19f),
+            )
+            drawCircle(
+                color = Color.White.copy(alpha = 0.14f),
+                radius = size.height * 0.58f,
+                center = Offset(size.width * 0.18f, size.height * 0.08f),
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 20.dp, vertical = 18.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = topLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color(0xFF112620).copy(alpha = 0.72f),
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = mainValue,
+                    style = MaterialTheme.typography.displayMedium,
+                    color = Color(0xFF11201C),
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = bottomTitle,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = Color(0xFF112620).copy(alpha = 0.85f),
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = bottomSubtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(0xFF112620).copy(alpha = 0.65f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun MintWaveSplineChart(
+    labels: List<String>,
+    values: List<Float>,
+    highlightValueText: String,
+    modifier: Modifier = Modifier,
+) {
+    val maxVal = (values.maxOrNull() ?: 10f).coerceAtLeast(1f)
+    val minVal = (values.minOrNull() ?: 0f).coerceAtMost(maxVal * 0.6f)
+    val span = (maxVal - minVal).coerceAtLeast(1f)
+    var selectedIdx by remember { mutableIntStateOf((values.size / 2).coerceIn(0, (values.size - 1).coerceAtLeast(0))) }
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(172.dp),
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                if (values.size < 2) return@Canvas
+                val stepX = size.width / (values.size - 1)
+                val topPad = 24f
+                val bottomPad = 14f
+                val usableH = (size.height - topPad - bottomPad).coerceAtLeast(1f)
+
+                val pts = values.mapIndexed { idx, v ->
+                    val x = idx * stepX
+                    val y = topPad + usableH * (1f - ((v - minVal) / span).coerceIn(0.05f, 1f))
+                    Offset(x, y)
+                }
+
+                // Soft mint-to-transparent gradient wave fill
+                val areaPath = Path().apply {
+                    moveTo(pts.first().x, size.height)
+                    lineTo(pts.first().x, pts.first().y)
+                    for (i in 1 until pts.size) {
+                        val p0 = pts[i - 1]
+                        val p1 = pts[i]
+                        val cx = (p0.x + p1.x) / 2f
+                        cubicTo(cx, p0.y, cx, p1.y, p1.x, p1.y)
+                    }
+                    lineTo(pts.last().x, size.height)
+                    close()
+                }
+                drawPath(
+                    path = areaPath,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(Color(0xFF4CE6A0).copy(alpha = 0.28f), Color.Transparent),
+                    ),
+                )
+
+                // Crisp dark obsidian smooth curve stroke (signature look of Bottom-Left mockup)
+                val curvePath = Path().apply {
+                    moveTo(pts.first().x, pts.first().y)
+                    for (i in 1 until pts.size) {
+                        val p0 = pts[i - 1]
+                        val p1 = pts[i]
+                        val cx = (p0.x + p1.x) / 2f
+                        cubicTo(cx, p0.y, cx, p1.y, p1.x, p1.y)
+                    }
+                }
+                drawPath(
+                    path = curvePath,
+                    color = Color(0xFF181D24),
+                    style = Stroke(width = 5f, cap = StrokeCap.Round),
+                )
+
+                // Highlight dot
+                val activePt = pts.getOrElse(selectedIdx) { pts.last() }
+                drawCircle(color = Color(0xFF1AC7BE).copy(alpha = 0.28f), radius = 18f, center = activePt)
+                drawCircle(color = Color(0xFF1AC7BE), radius = 9f, center = activePt)
+                drawCircle(color = Color.White, radius = 4f, center = activePt)
+            }
+
+            // Floating callout pill at top-center
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = Color.White,
+                shadowElevation = 3.dp,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 6.dp),
+            ) {
+                Text(
+                    text = highlightValueText,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color(0xFF181D24),
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                )
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            labels.forEachIndexed { idx, label ->
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (idx == selectedIdx) Color(0xFF181D24) else MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = if (idx == selectedIdx) FontWeight.Bold else FontWeight.Medium,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable { selectedIdx = idx }
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                )
+            }
+        }
+    }
 }
 
 @Composable

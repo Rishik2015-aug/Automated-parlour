@@ -112,6 +112,9 @@ import com.example.ui.theme.BlushPink
 import com.example.ui.theme.ForestGreen
 import com.example.ui.theme.ForestGreenContainer
 import com.example.ui.theme.GlowDeskTheme
+import com.example.ui.theme.MintGlow
+import com.example.ui.theme.ObsidianDark
+import com.example.ui.theme.SoftMist
 import com.example.ui.theme.StatusRose
 import com.example.ui.theme.WarmSand
 import com.example.ui.viewmodel.GlowDeskViewModel
@@ -148,11 +151,11 @@ private enum class GlowTab(
     val selectedIcon: ImageVector,
     val unselectedIcon: ImageVector,
 ) {
-    OVERVIEW("Overview", "Salon Overview", Icons.Filled.Dashboard, Icons.Outlined.Dashboard),
-    BOOKINGS("AI & Book", "AI Desk & Bookings", Icons.Filled.CalendarMonth, Icons.Outlined.CalendarMonth),
-    AUTOMATE("Autopilot", "4-Step Autopilot", Icons.Filled.AutoMode, Icons.Outlined.AutoMode),
-    GROWTH("CRM", "CRM & Campaigns", Icons.Filled.Groups, Icons.Outlined.Groups),
-    STUDIO("Studio", "Studio & Maps", Icons.Filled.Storefront, Icons.Outlined.Storefront),
+    OVERVIEW("Home", "Home", Icons.Filled.Dashboard, Icons.Outlined.Dashboard),
+    BOOKINGS("Bookings", "AI & Bookings", Icons.Filled.CalendarMonth, Icons.Outlined.CalendarMonth),
+    AUTOMATE("Autopilot", "Autopilot", Icons.Filled.AutoMode, Icons.Outlined.AutoMode),
+    GROWTH("Clients", "Clients & Offers", Icons.Filled.Groups, Icons.Outlined.Groups),
+    STUDIO("Profile", "Profile & Studio", Icons.Filled.Storefront, Icons.Outlined.Storefront),
 }
 
 @Composable
@@ -515,10 +518,10 @@ private fun AuthenticatedGlowDeskShell(
                                             }
                                         }
 
-                                        // Native Tablet Primary Action FAB
+                                        // Sleek Obsidian Dark Primary Action Pill
                                         ExtendedFloatingActionButton(
                                             onClick = triggerNewBooking,
-                                            containerColor = ForestGreen,
+                                            containerColor = ObsidianDark,
                                             contentColor = Color.White,
                                             shape = RoundedCornerShape(16.dp),
                                             icon = { Icon(Icons.Default.Add, contentDescription = null) },
@@ -530,7 +533,7 @@ private fun AuthenticatedGlowDeskShell(
 
                                         Spacer(Modifier.height(2.dp))
 
-                                        // M3 Drawer Destinations
+                                        // Minimalist Drawer Destinations
                                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                             GlowTab.entries.forEach { tab ->
                                                 val selected = activeTab == tab
@@ -551,9 +554,11 @@ private fun AuthenticatedGlowDeskShell(
                                                         )
                                                     },
                                                     colors = NavigationDrawerItemDefaults.colors(
-                                                        selectedContainerColor = ForestGreenContainer,
-                                                        selectedIconColor = ForestGreen,
-                                                        selectedTextColor = ForestGreen,
+                                                        selectedContainerColor = SoftMist,
+                                                        selectedIconColor = ObsidianDark,
+                                                        selectedTextColor = ObsidianDark,
+                                                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                                     ),
                                                     shape = RoundedCornerShape(14.dp),
                                                     modifier = Modifier.testTag("rail_tab_${tab.name.lowercase()}"),
@@ -562,11 +567,10 @@ private fun AuthenticatedGlowDeskShell(
                                         }
                                     }
 
-                                    // Clickable Account Card at bottom of sidebar (opens Account Sheet, never redirects to Home)
+                                    // Clickable Account Card at bottom of sidebar (opens Account Sheet)
                                     Surface(
                                         shape = RoundedCornerShape(16.dp),
-                                        color = WarmSand.copy(alpha = 0.65f),
-                                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant),
+                                        color = SoftMist,
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clickable { showAccountSheet = true }
@@ -646,48 +650,53 @@ private fun AuthenticatedGlowDeskShell(
                             }
                         }
                     } else {
-                        // Medium Tablet (NavigationRail) & Phone (NavigationBar) Shell
+                        // Medium Tablet (NavigationRail) & Phone (Minimalist White NavigationBar) Shell
                         Scaffold(
+                            containerColor = Color.White,
                             snackbarHost = { SnackbarHost(snackbarHostState) },
                             topBar = {
-                                TopAppBar(
-                                    title = {
-                                        Text(
-                                            text = if (activeTab == GlowTab.OVERVIEW) parlour.parlourName else activeTab.wideLabel,
-                                            style = MaterialTheme.typography.titleLarge,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    },
-                                    actions = {
-                                        Surface(
-                                            shape = CircleShape,
-                                            color = ForestGreenContainer,
-                                            modifier = Modifier
-                                                .padding(end = 12.dp)
-                                                .size(40.dp)
-                                                .clickable { showAccountSheet = true }
-                                                .testTag("account_profile_button"),
-                                        ) {
-                                            Box(contentAlignment = Alignment.Center) {
-                                                Text(
-                                                    text = parlour.ownerName.ifBlank { userEmail }.take(1).uppercase(),
-                                                    style = MaterialTheme.typography.titleSmall,
-                                                    color = ForestGreen,
-                                                    fontWeight = FontWeight.Bold,
-                                                )
+                                if (activeTab != GlowTab.OVERVIEW || isWideScreen) {
+                                    TopAppBar(
+                                        title = {
+                                            Text(
+                                                text = if (activeTab == GlowTab.OVERVIEW) parlour.parlourName else activeTab.wideLabel,
+                                                style = MaterialTheme.typography.titleLarge,
+                                                color = ObsidianDark,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        },
+                                        actions = {
+                                            Surface(
+                                                shape = CircleShape,
+                                                color = ForestGreenContainer,
+                                                modifier = Modifier
+                                                    .padding(end = 12.dp)
+                                                    .size(38.dp)
+                                                    .clickable { showAccountSheet = true }
+                                                    .testTag("account_profile_button"),
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Text(
+                                                        text = parlour.ownerName.ifBlank { userEmail }.take(1).uppercase(),
+                                                        style = MaterialTheme.typography.titleSmall,
+                                                        color = ObsidianDark,
+                                                        fontWeight = FontWeight.Bold,
+                                                    )
+                                                }
                                             }
-                                        }
-                                    },
-                                    colors = TopAppBarDefaults.topAppBarColors(
-                                        containerColor = MaterialTheme.colorScheme.background,
-                                    ),
-                                )
+                                        },
+                                        colors = TopAppBarDefaults.topAppBarColors(
+                                            containerColor = Color.White,
+                                        ),
+                                    )
+                                }
                             },
                             bottomBar = {
                                 if (!isWideScreen) {
                                     NavigationBar(
-                                        containerColor = MaterialTheme.colorScheme.surface,
+                                        containerColor = Color.White,
+                                        tonalElevation = 0.dp,
                                         windowInsets = WindowInsets.navigationBars,
                                     ) {
                                         GlowTab.entries.forEach { tab ->
@@ -699,10 +708,18 @@ private fun AuthenticatedGlowDeskShell(
                                                     Icon(
                                                         imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
                                                         contentDescription = tab.label,
+                                                        tint = if (selected) ObsidianDark else MaterialTheme.colorScheme.onSurfaceVariant,
                                                         modifier = Modifier.size(22.dp),
                                                     )
                                                 },
-                                                label = { Text(tab.label, maxLines = 1, style = MaterialTheme.typography.labelSmall) },
+                                                label = {
+                                                    Text(
+                                                        text = tab.label,
+                                                        maxLines = 1,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = if (selected) ObsidianDark else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    )
+                                                },
                                                 modifier = Modifier.testTag("nav_tab_${tab.name.lowercase()}"),
                                             )
                                         }

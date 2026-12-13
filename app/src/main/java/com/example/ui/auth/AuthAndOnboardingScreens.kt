@@ -73,6 +73,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -85,13 +86,18 @@ import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.ui.components.MintHeroPassCard
 import com.example.ui.theme.BlushContainer
 import com.example.ui.theme.BlushPink
 import com.example.ui.theme.ForestGreen
 import com.example.ui.theme.ForestGreenContainer
 import com.example.ui.theme.ForestGreenDark
+import com.example.ui.theme.MintGlow
+import com.example.ui.theme.ObsidianDark
+import com.example.ui.theme.ObsidianSurface
 import com.example.ui.theme.StatusAmber
 import com.example.ui.theme.StatusAmberBg
+import com.example.ui.theme.TealGlow
 import com.example.ui.theme.WarmCream
 import com.example.ui.theme.WarmSand
 
@@ -148,294 +154,83 @@ fun AuthScreen(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(WarmCream),
+            .background(ObsidianDark),
     ) {
         val isTabletLayout = maxWidth >= 720.dp
 
-        if (isTabletLayout) {
-            // Native Android Tablet Split-Screen Auth (No stretched mobile web landing page)
-            Row(modifier = Modifier.fillMaxSize()) {
-                // Left Brand Showcase Pane (46%)
-                Box(
+        val tiltedCardStack: @Composable (Modifier) -> Unit = { mod ->
+            Box(
+                modifier = mod.height(240.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                // Underlying crisp white tilted card (matches top-left reference mockup)
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = Color.White,
+                    shadowElevation = 10.dp,
                     modifier = Modifier
-                        .weight(0.46f)
-                        .fillMaxHeight()
-                        .background(ForestGreenDark),
+                        .width(268.dp)
+                        .height(154.dp)
+                        .graphicsLayer {
+                            rotationZ = 7f
+                            translationY = 44f
+                            translationX = 12f
+                        },
                 ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.img_salon_welcome_1797076513114),
-                        contentDescription = "GlowDesk studio workspace artwork",
-                        contentScale = ContentScale.Crop,
-                        alpha = 0.28f,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(
-                                        ForestGreen.copy(alpha = 0.88f),
-                                        ForestGreenDark.copy(alpha = 0.96f),
-                                    ),
-                                ),
-                            ),
-                    )
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .statusBarsPadding()
-                            .navigationBarsPadding()
-                            .padding(horizontal = 36.dp, vertical = 32.dp),
+                            .padding(18.dp),
                         verticalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        // Brand lockup
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Image(
-                                painter = painterResource(id = R.drawable.ic_glowdesk_emblem_clean),
-                                contentDescription = "GlowDesk emblem",
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(RoundedCornerShape(14.dp)),
-                            )
-                            Column {
-                                Text(
-                                    text = "GlowDesk",
-                                    style = MaterialTheme.typography.headlineMedium,
-                                    color = Color.White,
-                                )
-                                Text(
-                                    text = "SALON AUTOMATION DESK",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = BlushContainer,
-                                )
-                            }
-                        }
-
-                        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = BlushPink,
-                            ) {
-                                Text(
-                                    text = "4 cheezein automatic • 1 call = ₹800",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = Color.White,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                                )
-                            }
-                            Text(
-                                text = "Your Parlour Desk,\nAutomated with AI.",
-                                style = MaterialTheme.typography.displayMedium,
-                                color = Color.White,
-                            )
-                            Text(
-                                text = "When your beauticians are busy at the chair, GlowDesk rescues missed calls, fills cancelled slots from the waitlist, brings back repeat clients, and sends festival & birthday offers automatically.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = Color.White.copy(alpha = 0.85f),
-                            )
-
-                            Spacer(Modifier.height(2.dp))
-
-                            TabletBrandPillar(
-                                icon = Icons.Default.PhoneMissed,
-                                title = "1. Missed Call = Booking + Combo Upsell",
-                                subtitle = "Instant WhatsApp slot picker & ₹50 combo offer",
-                            )
-                            TabletBrandPillar(
-                                icon = Icons.Default.CalendarMonth,
-                                title = "2. Reminder + Instant Waitlist Auto-Fill",
-                                subtitle = "Cancelled slots automatically go to waitlisted guests",
-                            )
-                            TabletBrandPillar(
-                                icon = Icons.Default.SupportAgent,
-                                title = "3. Repeat Ring & 4. Festival + 5★ Reviews",
-                                subtitle = "21-day threading, 60-day win-back, Karwa Chauth & Google reviews",
-                            )
-                        }
-
                         Text(
-                            text = "GlowDesk Android • Hinglish & English Ready",
+                            text = "4 AUTOPILOT FLOWS",
                             style = MaterialTheme.typography.labelSmall,
-                            color = Color.White.copy(alpha = 0.65f),
-                        )
-                    }
-                }
-
-                // Right Sign-In Action Pane (54%)
-                Box(
-                    modifier = Modifier
-                        .weight(0.54f)
-                        .fillMaxHeight()
-                        .statusBarsPadding()
-                        .navigationBarsPadding()
-                        .padding(36.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(28.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        tonalElevation = 2.dp,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        modifier = Modifier
-                            .widthIn(max = 460.dp)
-                            .fillMaxWidth(),
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .verticalScroll(rememberScrollState())
-                                .padding(32.dp),
-                            verticalArrangement = Arrangement.spacedBy(18.dp),
-                        ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = ForestGreenContainer,
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = ForestGreen, modifier = Modifier.size(16.dp))
-                                    Text("Parlour Owner Sign-In", style = MaterialTheme.typography.labelMedium, color = ForestGreen)
-                                }
-                            }
-
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(
-                                    text = "Welcome back",
-                                    style = MaterialTheme.typography.headlineLarge,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
-                                Text(
-                                    text = "Sign in with Google to open your parlour dashboard or register a new beauty parlour workspace.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-
-                            AuthErrorAndDiagnosticsBlock(
-                                authError = authError,
-                                pickerDismissedHint = pickerDismissedHint,
-                                onOpenSha1Helper = { showSha1Dialog = true },
-                            )
-
-                            GoogleSignInPrimaryButton(
-                                isLoading = isLoading,
-                                onClick = triggerSignIn,
-                            )
-
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                TextButton(
-                                    onClick = { showAccountHelpDialog = true },
-                                    modifier = Modifier.testTag("forgot_account_help_button"),
-                                ) {
-                                    Text("Account Recovery", style = MaterialTheme.typography.labelMedium)
-                                }
-                                TextButton(
-                                    onClick = { showSha1Dialog = true },
-                                    modifier = Modifier.testTag("sign_in_diagnostics_button"),
-                                ) {
-                                    Icon(Icons.Default.Key, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Sign-In Diagnostics", style = MaterialTheme.typography.labelMedium)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        } else {
-            // Compact Phone Layout
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 24.dp, vertical = 20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                Surface(
-                    shape = CircleShape,
-                    color = ForestGreen,
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.ic_glowdesk_emblem_clean),
-                            contentDescription = "GlowDesk logo",
-                            modifier = Modifier
-                                .size(22.dp)
-                                .clip(CircleShape),
-                        )
-                        Text(
-                            text = "GLOWDESK STUDIO AI",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = Color.White,
+                            color = ObsidianDark.copy(alpha = 0.55f),
                             fontWeight = FontWeight.Bold,
                         )
-                    }
-                }
-
-                Surface(
-                    shape = RoundedCornerShape(24.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Box(modifier = Modifier.height(176.dp)) {
-                        Image(
-                            painter = painterResource(id = R.drawable.img_salon_welcome_1797076513114),
-                            contentDescription = "Indian beauty parlour studio illustration",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
+                        Text(
+                            text = "Missed Call • Waitlist • Repeat • 5★",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = ObsidianDark,
                         )
-                        Surface(
-                            color = ForestGreen.copy(alpha = 0.90f),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .align(Alignment.BottomStart)
-                                .padding(12.dp),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = BlushContainer, modifier = Modifier.size(14.dp))
-                                Text("24/7 AI Salon Receptionist", style = MaterialTheme.typography.labelSmall, color = Color.White)
-                            }
-                        }
                     }
                 }
 
-                Text(
-                    text = "Run Your Beauty Parlour on Autopilot",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    textAlign = TextAlign.Center,
+                // Foreground floating Mint-to-Teal gradient pass card tilted -9 deg
+                MintHeroPassCard(
+                    topLabel = "GLOWDESK AI PASS",
+                    mainValue = "₹84,500",
+                    bottomTitle = "Glow Beauty Parlour",
+                    bottomSubtitle = "1 call = ₹800 • Auto WhatsApp Desk",
+                    modifier = Modifier
+                        .width(282.dp)
+                        .height(166.dp)
+                        .graphicsLayer {
+                            rotationZ = -8f
+                            translationY = -20f
+                        },
                 )
+            }
+        }
 
+        val signInActionColumn: @Composable (Modifier) -> Unit = { mod ->
+            Column(
+                modifier = mod,
+                horizontalAlignment = if (isTabletLayout) Alignment.Start else Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
                 Text(
-                    text = "AI WhatsApp bookings, missed-call recovery, smart reminders, CRM & festival campaigns.",
+                    text = "Easy Way to\nAutomate Your Parlour",
+                    style = MaterialTheme.typography.displayMedium,
+                    color = Color.White,
+                    textAlign = if (isTabletLayout) TextAlign.Start else TextAlign.Center,
+                )
+                Text(
+                    text = "Rescue missed calls, auto-fill cancelled slots, and grow repeat bookings effortlessly.",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
+                    color = Color.White.copy(alpha = 0.65f),
+                    textAlign = if (isTabletLayout) TextAlign.Start else TextAlign.Center,
                 )
 
                 AuthErrorAndDiagnosticsBlock(
@@ -444,28 +239,155 @@ fun AuthScreen(
                     onOpenSha1Helper = { showSha1Dialog = true },
                 )
 
-                GoogleSignInPrimaryButton(
-                    isLoading = isLoading,
-                    onClick = triggerSignIn,
-                )
+                Spacer(Modifier.height(4.dp))
+
+                // Glowing Mint-to-Teal Gradient Pill Button (exact match to "Get Started" CTA)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(56.dp)
+                        .clip(CircleShape)
+                        .background(
+                            Brush.horizontalGradient(listOf(MintGlow, TealGlow)),
+                        ),
+                ) {
+                    Button(
+                        onClick = triggerSignIn,
+                        enabled = !isLoading,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color.Transparent,
+                            contentColor = ObsidianDark,
+                            disabledContainerColor = Color.Transparent,
+                        ),
+                        shape = CircleShape,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("google_sign_in_button"),
+                    ) {
+                        if (isLoading) {
+                            CircularProgressIndicator(
+                                color = ObsidianDark,
+                                strokeWidth = 2.5.dp,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        } else {
+                            Icon(Icons.Default.Security, contentDescription = null, tint = ObsidianDark, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                text = "Continue with Google",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = ObsidianDark,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                    }
+                }
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     TextButton(
                         onClick = { showAccountHelpDialog = true },
                         modifier = Modifier.testTag("forgot_account_help_button"),
                     ) {
-                        Text("Account Help", style = MaterialTheme.typography.labelMedium)
+                        Text("Account Help", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.65f))
                     }
                     TextButton(
                         onClick = { showSha1Dialog = true },
                         modifier = Modifier.testTag("sign_in_diagnostics_button"),
                     ) {
-                        Text("Sign-In Diagnostics", style = MaterialTheme.typography.labelMedium)
+                        Icon(Icons.Default.Key, contentDescription = null, tint = MintGlow, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text("Sign-In Diagnostics", style = MaterialTheme.typography.labelMedium, color = MintGlow)
                     }
                 }
+            }
+        }
+
+        if (isTabletLayout) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 48.dp, vertical = 28.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
+            ) {
+                // Minimalist Brand Top Bar
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.ic_glowdesk_emblem_clean),
+                        contentDescription = "GlowDesk",
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape),
+                    )
+                    Text("GlowDesk", style = MaterialTheme.typography.titleLarge, color = Color.White)
+                }
+
+                // Balanced 2-Column Native Tablet Welcome
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(44.dp),
+                ) {
+                    tiltedCardStack(Modifier.weight(0.50f))
+                    Surface(
+                        shape = RoundedCornerShape(28.dp),
+                        color = ObsidianSurface,
+                        modifier = Modifier.weight(0.50f),
+                    ) {
+                        signInActionColumn(
+                            Modifier
+                                .verticalScroll(rememberScrollState())
+                                .padding(32.dp),
+                        )
+                    }
+                }
+
+                Text(
+                    text = "GlowDesk • Smart Salon Automation",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.42f),
+                )
+            }
+        } else {
+            // Compact Phone Layout (1:1 Top-Left Mockup Composition)
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 24.dp, vertical = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.ic_glowdesk_emblem_clean),
+                        contentDescription = "GlowDesk",
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape),
+                    )
+                    Text("GlowDesk", style = MaterialTheme.typography.titleMedium, color = Color.White)
+                }
+
+                Spacer(Modifier.height(24.dp))
+                tiltedCardStack(Modifier.fillMaxWidth())
+                Spacer(Modifier.height(24.dp))
+                signInActionColumn(Modifier.fillMaxWidth())
             }
         }
     }

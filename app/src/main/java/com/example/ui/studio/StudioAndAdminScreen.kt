@@ -75,6 +75,8 @@ import com.example.ui.theme.BlushPink
 import com.example.ui.theme.ChampagneGold
 import com.example.ui.theme.ForestGreen
 import com.example.ui.theme.ForestGreenContainer
+import com.example.ui.theme.MintGlow
+import com.example.ui.theme.ObsidianDark
 import com.example.ui.theme.StatusAmber
 import com.example.ui.theme.StatusAmberBg
 import com.example.ui.theme.StatusEmerald
@@ -431,20 +433,73 @@ private fun IntegrationsAndProfilePane(
     }
 
     val statusCard: @Composable () -> Unit = {
-        GlowCard(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Integration Status Dashboard", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    text = "Clearly distinguishes live cloud services from sandbox/demo external APIs.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                IntegrationStatusRow("Firebase Firestore & Google Auth", "Connected (Live)", StatusEmeraldBg, StatusEmerald)
-                IntegrationStatusRow("Gemini AI Receptionist & Copywriter", "Connected (Live)", StatusEmeraldBg, StatusEmerald)
-                IntegrationStatusRow("Google Maps Salon Directions", "Connected (Live)", StatusEmeraldBg, StatusEmerald)
-                IntegrationStatusRow("WhatsApp Business Cloud API", if (parlour.whatsappMode == "LIVE") "Connected (Live)" else "Sandbox / Demo", StatusAmberBg, StatusAmber)
-                IntegrationStatusRow("Missed-Call Telephony (${parlour.telephonyProvider})", if (parlour.telephonyMode == "LIVE") "Connected (Live)" else "Sandbox / Demo", StatusAmberBg, StatusAmber)
-                IntegrationStatusRow("Google Business Review Link", if (parlour.googleReviewLink.isNotBlank()) "Configured" else "Pending", if (parlour.googleReviewLink.isNotBlank()) ForestGreenContainer else StatusAmberBg, if (parlour.googleReviewLink.isNotBlank()) ForestGreen else StatusAmber)
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            // Signature Obsidian Dark Profile Header with Overlapping Mint-Framed Avatar (Top-Right Mockup)
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = ObsidianDark,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Spacer(Modifier.height(22.dp))
+                    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                        Surface(
+                            shape = RoundedCornerShape(24.dp),
+                            color = Color.White,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 34.dp),
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 44.dp, bottom = 18.dp, start = 16.dp, end = 16.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(
+                                    text = parlour.ownerName.ifBlank { parlour.parlourName },
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = ObsidianDark,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Text(
+                                    text = parlour.ownerEmail.ifBlank { parlour.parlourName },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+
+                        // Floating Rounded-Square Mint-Framed Avatar
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = MintGlow,
+                            border = BorderStroke(3.dp, Color.White),
+                            modifier = Modifier.size(68.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = (parlour.ownerName.ifBlank { parlour.parlourName }).take(1).uppercase(),
+                                    style = MaterialTheme.typography.headlineMedium,
+                                    color = ObsidianDark,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            GlowCard(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Connected Services", style = MaterialTheme.typography.titleMedium, color = ObsidianDark)
+                    IntegrationStatusRow("Firebase Cloud & Google Auth", "Live", StatusEmeraldBg, StatusEmerald)
+                    IntegrationStatusRow("Gemini AI Receptionist", "Live", StatusEmeraldBg, StatusEmerald)
+                    IntegrationStatusRow("Google Maps Directions", "Live", StatusEmeraldBg, StatusEmerald)
+                    IntegrationStatusRow("WhatsApp Business API", if (parlour.whatsappMode == "LIVE") "Live" else "Sandbox", StatusAmberBg, StatusAmber)
+                    IntegrationStatusRow("Telephony (${parlour.telephonyProvider})", if (parlour.telephonyMode == "LIVE") "Live" else "Sandbox", StatusAmberBg, StatusAmber)
+                }
             }
         }
     }
@@ -507,17 +562,22 @@ private fun IntegrationsAndProfilePane(
 
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
 
-                OutlinedButton(
+                // Signature Full-Width Dark Obsidian "Log out" Pill Bar (Top-Right Mockup)
+                Button(
                     onClick = onSignOut,
                     shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, StatusRose),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = ObsidianDark,
+                        contentColor = Color.White,
+                    ),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .height(50.dp)
                         .testTag("sign_out_button"),
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, tint = StatusRose)
+                    Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Sign Out of ${parlour.ownerEmail}", color = StatusRose)
+                    Text("Log out", fontWeight = FontWeight.SemiBold)
                 }
             }
         }
