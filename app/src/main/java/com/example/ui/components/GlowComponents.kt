@@ -72,10 +72,11 @@ fun GlowCard(
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(18.dp),
         color = containerColor,
-        shadowElevation = 2.dp,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        tonalElevation = 1.dp,
+        shadowElevation = 0.dp,
+        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant),
         content = content,
     )
 }

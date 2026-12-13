@@ -1,5 +1,8 @@
 package com.example.ui.auth
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -11,9 +14,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -34,6 +39,9 @@ import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.PhoneMissed
 import androidx.compose.material.icons.filled.Security
@@ -70,6 +78,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -80,6 +89,9 @@ import com.example.ui.theme.BlushContainer
 import com.example.ui.theme.BlushPink
 import com.example.ui.theme.ForestGreen
 import com.example.ui.theme.ForestGreenContainer
+import com.example.ui.theme.ForestGreenDark
+import com.example.ui.theme.StatusAmber
+import com.example.ui.theme.StatusAmberBg
 import com.example.ui.theme.WarmCream
 import com.example.ui.theme.WarmSand
 
@@ -92,8 +104,13 @@ fun AuthScreen(
     val credentialManager = remember(context) { CredentialManager.create(context) }
 
     var isLoading by remember { mutableStateOf(false) }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
+    var authError by remember { mutableStateOf<AuthDiagnosticError?>(null) }
+    var pickerDismissedHint by remember { mutableStateOf(false) }
     var showAccountHelpDialog by remember { mutableStateOf(false) }
+    var showSha1Dialog by remember { mutableStateOf(false) }
+    var copiedSha1 by remember { mutableStateOf(false) }
+
+    val installedSha1 = remember(context) { getInstalledApkSha1(context) }
 
     LaunchedEffect(Unit) {
         attemptAutoSignIn(
@@ -105,225 +122,338 @@ fun AuthScreen(
         )
     }
 
-    Box(
+    val triggerSignIn: () -> Unit = {
+        authError = null
+        pickerDismissedHint = false
+        isLoading = true
+        onGoogleSignInClicked(
+            context = context,
+            credentialManager = credentialManager,
+            onAuthSuccess = {
+                isLoading = false
+                onAuthSuccess()
+            },
+            onAuthError = { err ->
+                isLoading = false
+                authError = err
+            },
+            scope = scope,
+            onAuthCancelled = {
+                isLoading = false
+                pickerDismissedHint = true
+            },
+        )
+    }
+
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(BlushContainer.copy(alpha = 0.55f), WarmCream, WarmCream),
-                ),
-            )
-            .statusBarsPadding()
-            .navigationBarsPadding(),
-        contentAlignment = Alignment.TopCenter,
+            .background(WarmCream),
     ) {
-        Column(
-            modifier = Modifier
-                .widthIn(max = 560.dp)
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            // Brand Pill Header
-            Surface(
-                shape = CircleShape,
-                color = ForestGreen,
-                shadowElevation = 4.dp,
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+        val isTabletLayout = maxWidth >= 720.dp
+
+        if (isTabletLayout) {
+            // Native Android Tablet Split-Screen Auth (No stretched mobile web landing page)
+            Row(modifier = Modifier.fillMaxSize()) {
+                // Left Brand Showcase Pane (46%)
+                Box(
+                    modifier = Modifier
+                        .weight(0.46f)
+                        .fillMaxHeight()
+                        .background(ForestGreenDark),
                 ) {
                     Image(
-                        painter = painterResource(id = R.drawable.ic_glowdesk_emblem_clean),
-                        contentDescription = "GlowDesk logo",
-                        modifier = Modifier
-                            .size(22.dp)
-                            .clip(CircleShape),
-                    )
-                    Text(
-                        text = "GLOWDESK STUDIO AI",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(18.dp))
-
-            // Editorial Showcase Card
-            Surface(
-                shape = RoundedCornerShape(28.dp),
-                shadowElevation = 6.dp,
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Box(modifier = Modifier.height(210.dp)) {
-                    Image(
                         painter = painterResource(id = R.drawable.img_salon_welcome_1797076513114),
-                        contentDescription = "Luxury Indian beauty parlour studio illustration",
+                        contentDescription = "GlowDesk studio workspace artwork",
                         contentScale = ContentScale.Crop,
+                        alpha = 0.28f,
                         modifier = Modifier.fillMaxSize(),
                     )
-                    Surface(
-                        color = ForestGreen.copy(alpha = 0.90f),
-                        shape = RoundedCornerShape(14.dp),
+                    Box(
                         modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(14.dp),
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        ForestGreen.copy(alpha = 0.88f),
+                                        ForestGreenDark.copy(alpha = 0.96f),
+                                    ),
+                                ),
+                            ),
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .statusBarsPadding()
+                            .navigationBarsPadding()
+                            .padding(horizontal = 36.dp, vertical = 32.dp),
+                        verticalArrangement = Arrangement.SpaceBetween,
                     ) {
+                        // Brand lockup
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.AutoAwesome,
-                                contentDescription = null,
-                                tint = BlushContainer,
-                                modifier = Modifier.size(16.dp),
+                            Image(
+                                painter = painterResource(id = R.drawable.ic_glowdesk_emblem_clean),
+                                contentDescription = "GlowDesk emblem",
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(RoundedCornerShape(14.dp)),
                             )
+                            Column {
+                                Text(
+                                    text = "GlowDesk",
+                                    style = MaterialTheme.typography.headlineMedium,
+                                    color = Color.White,
+                                )
+                                Text(
+                                    text = "SALON AUTOMATION DESK",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = BlushContainer,
+                                )
+                            }
+                        }
+
+                        Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
                             Text(
-                                text = "24/7 Digital Salon Receptionist",
-                                style = MaterialTheme.typography.labelMedium,
+                                text = "Your Front Desk,\nAutomated with AI.",
+                                style = MaterialTheme.typography.displayMedium,
                                 color = Color.White,
                             )
+                            Text(
+                                text = "Built for Indian beauty parlours on tablets and phones — manage walk-ins, Gemini AI WhatsApp bookings, missed-call recovery, and repeat guest campaigns from one counter.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Color.White.copy(alpha = 0.82f),
+                            )
+
+                            Spacer(Modifier.height(4.dp))
+
+                            TabletBrandPillar(
+                                icon = Icons.Default.SupportAgent,
+                                title = "Gemini AI Receptionist",
+                                subtitle = "Live slot checks, pricing & double-booking protection",
+                            )
+                            TabletBrandPillar(
+                                icon = Icons.Default.PhoneMissed,
+                                title = "Missed-Call to Booking",
+                                subtitle = "Instant follow-up booking link on every missed call",
+                            )
+                            TabletBrandPillar(
+                                icon = Icons.Default.CalendarMonth,
+                                title = "Private Cloud Parlour Vault",
+                                subtitle = "Multi-tenant salon CRM, staff & revenue synced securely",
+                            )
+                        }
+
+                        Text(
+                            text = "GlowDesk Android • Tablet & Mobile Ready",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.6f),
+                        )
+                    }
+                }
+
+                // Right Sign-In Action Pane (54%)
+                Box(
+                    modifier = Modifier
+                        .weight(0.54f)
+                        .fillMaxHeight()
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .padding(36.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(28.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        tonalElevation = 2.dp,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier
+                            .widthIn(max = 460.dp)
+                            .fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .verticalScroll(rememberScrollState())
+                                .padding(32.dp),
+                            verticalArrangement = Arrangement.spacedBy(18.dp),
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = ForestGreenContainer,
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = ForestGreen, modifier = Modifier.size(16.dp))
+                                    Text("Parlour Owner Sign-In", style = MaterialTheme.typography.labelMedium, color = ForestGreen)
+                                }
+                            }
+
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = "Welcome back",
+                                    style = MaterialTheme.typography.headlineLarge,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = "Sign in with Google to open your parlour dashboard or register a new beauty parlour workspace.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+
+                            AuthErrorAndDiagnosticsBlock(
+                                authError = authError,
+                                pickerDismissedHint = pickerDismissedHint,
+                                onOpenSha1Helper = { showSha1Dialog = true },
+                            )
+
+                            GoogleSignInPrimaryButton(
+                                isLoading = isLoading,
+                                onClick = triggerSignIn,
+                            )
+
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                TextButton(
+                                    onClick = { showAccountHelpDialog = true },
+                                    modifier = Modifier.testTag("forgot_account_help_button"),
+                                ) {
+                                    Text("Account Recovery", style = MaterialTheme.typography.labelMedium)
+                                }
+                                TextButton(
+                                    onClick = { showSha1Dialog = true },
+                                    modifier = Modifier.testTag("sign_in_diagnostics_button"),
+                                ) {
+                                    Icon(Icons.Default.Key, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Sign-In Diagnostics", style = MaterialTheme.typography.labelMedium)
+                                }
+                            }
                         }
                     }
                 }
             }
-
-            Spacer(modifier = Modifier.height(22.dp))
-
-            Text(
-                text = "Run Your Beauty Parlour on Autopilot",
-                style = MaterialTheme.typography.headlineLarge,
-                color = MaterialTheme.colorScheme.onBackground,
-                textAlign = TextAlign.Center,
-            )
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Text(
-                text = "Automate WhatsApp bookings, missed-call recovery, appointment reminders, festival campaigns & customer retention — built for Indian salons.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-
-            Spacer(modifier = Modifier.height(20.dp))
-
-            // Highlights Grid
+        } else {
+            // Compact Phone Layout
             Column(
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                AuthFeatureRow(
-                    icon = Icons.Default.SupportAgent,
-                    title = "Gemini AI WhatsApp Receptionist",
-                    subtitle = "Answers facial & bridal enquiries, prevents double bookings",
-                )
-                AuthFeatureRow(
-                    icon = Icons.Default.PhoneMissed,
-                    title = "Missed Call to Instant Booking",
-                    subtitle = "Auto-sends booking links within 30s of every missed call",
-                )
-                AuthFeatureRow(
-                    icon = Icons.Default.CalendarMonth,
-                    title = "Private Multi-Tenant Parlour Vault",
-                    subtitle = "Your customers, revenue, and staff synced securely in cloud",
-                )
-            }
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            if (errorMessage != null) {
-                Surface(
-                    color = MaterialTheme.colorScheme.errorContainer,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 12.dp),
-                ) {
-                    Text(
-                        text = errorMessage ?: "",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                        modifier = Modifier.padding(12.dp),
-                    )
-                }
-            }
-
-            // Primary Google Sign-In CTA (Single-tap Sign up & Login)
-            Button(
-                onClick = {
-                    errorMessage = null
-                    isLoading = true
-                    onGoogleSignInClicked(
-                        context = context,
-                        credentialManager = credentialManager,
-                        onAuthSuccess = {
-                            isLoading = false
-                            onAuthSuccess()
-                        },
-                        onAuthError = { msg ->
-                            isLoading = false
-                            errorMessage = msg
-                        },
-                        scope = scope,
-                        onAuthCancelled = {
-                            isLoading = false
-                        },
-                    )
-                },
-                enabled = !isLoading,
-                shape = RoundedCornerShape(18.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = ForestGreen,
-                    contentColor = Color.White,
-                ),
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp)
-                    .testTag("google_sign_in_button"),
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 24.dp, vertical = 20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                if (isLoading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(22.dp),
-                        color = Color.White,
-                        strokeWidth = 2.dp,
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Text("Signing in securely...", style = MaterialTheme.typography.labelLarge)
-                } else {
-                    Icon(
-                        imageVector = Icons.Default.Security,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text(
-                        text = "Sign in / Register Parlour with Google",
-                        style = MaterialTheme.typography.labelLarge,
-                    )
+                Surface(
+                    shape = CircleShape,
+                    color = ForestGreen,
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.ic_glowdesk_emblem_clean),
+                            contentDescription = "GlowDesk logo",
+                            modifier = Modifier
+                                .size(22.dp)
+                                .clip(CircleShape),
+                        )
+                        Text(
+                            text = "GLOWDESK STUDIO AI",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
                 }
-            }
 
-            Spacer(modifier = Modifier.height(10.dp))
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Box(modifier = Modifier.height(176.dp)) {
+                        Image(
+                            painter = painterResource(id = R.drawable.img_salon_welcome_1797076513114),
+                            contentDescription = "Indian beauty parlour studio illustration",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        Surface(
+                            color = ForestGreen.copy(alpha = 0.90f),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .padding(12.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = BlushContainer, modifier = Modifier.size(14.dp))
+                                Text("24/7 AI Salon Receptionist", style = MaterialTheme.typography.labelSmall, color = Color.White)
+                            }
+                        }
+                    }
+                }
 
-            TextButton(
-                onClick = { showAccountHelpDialog = true },
-                modifier = Modifier.testTag("forgot_account_help_button"),
-            ) {
                 Text(
-                    text = "Need help accessing or recovering your account?",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary,
+                    text = "Run Your Beauty Parlour on Autopilot",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    textAlign = TextAlign.Center,
                 )
+
+                Text(
+                    text = "AI WhatsApp bookings, missed-call recovery, smart reminders, CRM & festival campaigns.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+
+                AuthErrorAndDiagnosticsBlock(
+                    authError = authError,
+                    pickerDismissedHint = pickerDismissedHint,
+                    onOpenSha1Helper = { showSha1Dialog = true },
+                )
+
+                GoogleSignInPrimaryButton(
+                    isLoading = isLoading,
+                    onClick = triggerSignIn,
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                ) {
+                    TextButton(
+                        onClick = { showAccountHelpDialog = true },
+                        modifier = Modifier.testTag("forgot_account_help_button"),
+                    ) {
+                        Text("Account Help", style = MaterialTheme.typography.labelMedium)
+                    }
+                    TextButton(
+                        onClick = { showSha1Dialog = true },
+                        modifier = Modifier.testTag("sign_in_diagnostics_button"),
+                    ) {
+                        Text("Sign-In Diagnostics", style = MaterialTheme.typography.labelMedium)
+                    }
+                }
             }
         }
     }
@@ -334,72 +464,220 @@ fun AuthScreen(
             title = { Text("Account & Password Recovery") },
             text = {
                 Text(
-                    "GlowDesk uses passwordless Google Sign-In so you never lose access to your parlour's CRM or booking database. If you forgot your Google password, tap 'Recover Google Account' to reset it securely via Google.",
+                    "GlowDesk uses passwordless Google Sign-In so you never lose access to your parlour's CRM or bookings. Tap 'Recover Google Account' to reset your Google password securely.",
                 )
             },
             confirmButton = {
                 TextButton(
                     onClick = {
                         showAccountHelpDialog = false
-                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://accounts.google.com/signin/recovery"))
-                        runCatching { context.startActivity(intent) }
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://accounts.google.com/signin/recovery")))
+                        }
                     },
+                ) { Text("Recover Google Account") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAccountHelpDialog = false }) { Text("Close") }
+            },
+        )
+    }
+
+    if (showSha1Dialog) {
+        AlertDialog(
+            onDismissRequest = {
+                showSha1Dialog = false
+                copiedSha1 = false
+            },
+            title = { Text("Installed APK Sign-In Diagnostics") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "If tapping your Google account closes the popup and brings you back here, this APK's signing SHA-1 needs to match Firebase:",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Surface(
+                        color = WarmSand,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("Installed APK SHA-1:", style = MaterialTheme.typography.labelSmall, color = ForestGreen, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = installedSha1 ?: "Unavailable",
+                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                            )
+                        }
+                    }
+                    Text(
+                        text = "Fix (pick either):\n• Add DEBUG_KEYSTORE_BASE64 in GitHub Secrets & rebuild so it uses the pre-registered SHA-1.\n• Or paste the SHA-1 above into Firebase Console → Project Settings → Android App → Add fingerprint.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (copiedSha1) {
+                        Text("Copied SHA-1 to clipboard!", style = MaterialTheme.typography.labelMedium, color = ForestGreen)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val sha = installedSha1 ?: return@Button
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        cm?.setPrimaryClip(ClipData.newPlainText("GlowDesk APK SHA-1", sha))
+                        copiedSha1 = true
+                    },
+                    enabled = !installedSha1.isNullOrBlank(),
+                    colors = ButtonDefaults.buttonColors(containerColor = ForestGreen),
                 ) {
-                    Text("Recover Google Account")
+                    Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Copy SHA-1")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showAccountHelpDialog = false }) {
-                    Text("Close")
-                }
+                TextButton(onClick = {
+                    showSha1Dialog = false
+                    copiedSha1 = false
+                }) { Text("Close") }
             },
         )
     }
 }
 
 @Composable
-private fun AuthFeatureRow(
+private fun TabletBrandPillar(
     icon: ImageVector,
     title: String,
     subtitle: String,
 ) {
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier.fillMaxWidth(),
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Row(
-            modifier = Modifier.padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(Color.White.copy(alpha = 0.14f)),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(42.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(BlushContainer),
-                contentAlignment = Alignment.Center,
+            Icon(icon, contentDescription = null, tint = BlushContainer, modifier = Modifier.size(20.dp))
+        }
+        Column {
+            Text(title, style = MaterialTheme.typography.titleSmall, color = Color.White)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.74f))
+        }
+    }
+}
+
+@Composable
+private fun AuthErrorAndDiagnosticsBlock(
+    authError: AuthDiagnosticError?,
+    pickerDismissedHint: Boolean,
+    onOpenSha1Helper: () -> Unit,
+) {
+    if (authError != null) {
+        Surface(
+            color = MaterialTheme.colorScheme.errorContainer,
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = BlushPink,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Default.ErrorOutline, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.size(18.dp))
+                    Text(
+                        text = authError.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                    )
+                }
                 Text(
-                    text = title,
+                    text = authError.message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                )
+                if (authError.isSigningConfigLikely) {
+                    TextButton(
+                        onClick = onOpenSha1Helper,
+                        modifier = Modifier.align(Alignment.End),
+                    ) {
+                        Text("View Installed APK SHA-1", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    } else if (pickerDismissedHint) {
+        Surface(
+            color = StatusAmberBg,
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = "Google account popup closed before signing in.",
                     style = MaterialTheme.typography.titleSmall,
+                    color = StatusAmber,
+                )
+                Text(
+                    text = "If you tapped your Google account and it returned here, the sideloaded APK's signing SHA-1 doesn't match Firebase yet.",
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                TextButton(
+                    onClick = onOpenSha1Helper,
+                    modifier = Modifier.align(Alignment.End),
+                ) {
+                    Text("Check APK SHA-1", color = ForestGreen, fontWeight = FontWeight.Bold)
+                }
             }
+        }
+    }
+}
+
+@Composable
+private fun GoogleSignInPrimaryButton(
+    isLoading: Boolean,
+    onClick: () -> Unit,
+) {
+    Button(
+        onClick = onClick,
+        enabled = !isLoading,
+        shape = RoundedCornerShape(16.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = ForestGreen,
+            contentColor = Color.White,
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(56.dp)
+            .testTag("google_sign_in_button"),
+    ) {
+        if (isLoading) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(22.dp),
+                color = Color.White,
+                strokeWidth = 2.dp,
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Text("Signing in securely...", style = MaterialTheme.typography.labelLarge)
+        } else {
+            Icon(
+                imageVector = Icons.Default.Security,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Text(
+                text = "Continue with Google",
+                style = MaterialTheme.typography.labelLarge,
+            )
         }
     }
 }
@@ -453,153 +731,116 @@ fun ParlourOnboardingScreen(
         }
     }
 
-    Box(
+    val stepLabels = listOf(
+        "1. Parlour Profile" to "Name, owner, phone & Google Maps address",
+        "2. Brand & Demo Data" to "Logo, operating hours & starter catalog",
+        "3. Automations & WhatsApp" to "Reminders, missed-call & webhook defaults",
+    )
+
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(WarmCream)
             .statusBarsPadding()
             .navigationBarsPadding(),
-        contentAlignment = Alignment.TopCenter,
     ) {
-        Column(
-            modifier = Modifier
-                .widthIn(max = 620.dp)
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 18.dp),
-        ) {
-            // Top bar
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(ForestGreen),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Storefront,
-                            contentDescription = null,
-                            tint = Color.White,
-                        )
-                    }
-                    Column {
-                        Text(
-                            text = "Parlour Setup",
-                            style = MaterialTheme.typography.headlineSmall,
-                        )
-                        Text(
-                            text = "Step $step of 3 • $defaultEmail",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                TextButton(onClick = onSignOut) {
-                    Text("Switch Account")
-                }
-            }
+        val isWide = maxWidth >= 780.dp
 
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // Progress pills
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                listOf("Parlour Profile", "Hours & Logo", "Automations").forEachIndexed { idx, label ->
-                    val active = step >= idx + 1
-                    Column(modifier = Modifier.weight(1f)) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(6.dp)
-                                .clip(CircleShape)
-                                .background(if (active) ForestGreen else WarmSand),
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (active) ForestGreen else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(20.dp))
-
+        val formCard: @Composable (Modifier) -> Unit = { mod ->
             Surface(
                 shape = RoundedCornerShape(24.dp),
                 color = MaterialTheme.colorScheme.surface,
-                shadowElevation = 2.dp,
+                tonalElevation = 1.dp,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = mod,
             ) {
                 Column(
-                    modifier = Modifier.padding(20.dp),
+                    modifier = Modifier
+                        .verticalScroll(rememberScrollState())
+                        .padding(24.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     when (step) {
                         1 -> {
+                            Text("Tell us about your beauty parlour", style = MaterialTheme.typography.headlineSmall)
                             Text(
-                                text = "Tell us about your beauty parlour",
-                                style = MaterialTheme.typography.titleLarge,
-                            )
-                            Text(
-                                text = "This creates your private multi-tenant salon workspace and trains your AI Receptionist.",
+                                text = "This creates your private salon database and trains your Gemini AI Receptionist.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            OutlinedTextField(
-                                value = parlourName,
-                                onValueChange = { parlourName = it },
-                                label = { Text("Parlour Name") },
-                                singleLine = true,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("onboarding_parlour_name"),
-                            )
-                            OutlinedTextField(
-                                value = ownerName,
-                                onValueChange = { ownerName = it },
-                                label = { Text("Owner Name") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            OutlinedTextField(
-                                value = phone,
-                                onValueChange = { phone = it },
-                                label = { Text("Parlour Phone Number") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
+                            if (isWide) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    OutlinedTextField(
+                                        value = parlourName,
+                                        onValueChange = { parlourName = it },
+                                        label = { Text("Parlour Name") },
+                                        singleLine = true,
+                                        modifier = Modifier.weight(1f).testTag("onboarding_parlour_name"),
+                                    )
+                                    OutlinedTextField(
+                                        value = ownerName,
+                                        onValueChange = { ownerName = it },
+                                        label = { Text("Owner Name") },
+                                        singleLine = true,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    OutlinedTextField(
+                                        value = phone,
+                                        onValueChange = { phone = it },
+                                        label = { Text("Parlour Phone Number") },
+                                        singleLine = true,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    OutlinedTextField(
+                                        value = city,
+                                        onValueChange = { city = it },
+                                        label = { Text("City") },
+                                        singleLine = true,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                            } else {
+                                OutlinedTextField(
+                                    value = parlourName,
+                                    onValueChange = { parlourName = it },
+                                    label = { Text("Parlour Name") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth().testTag("onboarding_parlour_name"),
+                                )
+                                OutlinedTextField(
+                                    value = ownerName,
+                                    onValueChange = { ownerName = it },
+                                    label = { Text("Owner Name") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                OutlinedTextField(
+                                    value = phone,
+                                    onValueChange = { phone = it },
+                                    label = { Text("Parlour Phone Number") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                OutlinedTextField(
+                                    value = city,
+                                    onValueChange = { city = it },
+                                    label = { Text("City") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
                             OutlinedTextField(
                                 value = address,
                                 onValueChange = { address = it },
                                 label = { Text("Street Address") },
                                 modifier = Modifier.fillMaxWidth(),
                             )
-                            OutlinedTextField(
-                                value = city,
-                                onValueChange = { city = it },
-                                label = { Text("City") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
                             OutlinedButton(
                                 onClick = {
                                     val query = Uri.encode("$parlourName, $address, $city")
-                                    val mapIntent = Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=$query"))
-                                    runCatching { context.startActivity(mapIntent) }
+                                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=$query"))) }
                                 },
                                 shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier.fillMaxWidth(),
@@ -611,10 +852,7 @@ fun ParlourOnboardingScreen(
                         }
 
                         2 -> {
-                            Text(
-                                text = "Operating Hours & Brand Logo",
-                                style = MaterialTheme.typography.titleLarge,
-                            )
+                            Text("Operating Hours & Brand Logo", style = MaterialTheme.typography.headlineSmall)
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -643,12 +881,9 @@ fun ParlourOnboardingScreen(
                                     }
                                 }
                                 Column(modifier = Modifier.weight(1f)) {
+                                    Text("Parlour Brand Logo", style = MaterialTheme.typography.titleSmall)
                                     Text(
-                                        text = "Parlour Brand Logo",
-                                        style = MaterialTheme.typography.titleSmall,
-                                    )
-                                    Text(
-                                        text = "Pick an image using Android Photo Picker (zero storage permission).",
+                                        text = "Pick an image using Android Photo Picker (no storage permission required).",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -687,12 +922,9 @@ fun ParlourOnboardingScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
+                                        Text("Pre-load Indian Salon Demo Data", style = MaterialTheme.typography.titleSmall)
                                         Text(
-                                            text = "Pre-load Indian Salon Demo Data",
-                                            style = MaterialTheme.typography.titleSmall,
-                                        )
-                                        Text(
-                                            text = "Adds 6 services (Gold Facial, Bridal HD, Keratin Spa), 3 beauticians, sample customers, bookings & festival offers so you can test immediately.",
+                                            text = "Adds 6 services (Gold Facial, Bridal HD, Keratin Spa), 3 beauticians, sample guests & festival offers so you can test right away.",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
@@ -708,17 +940,14 @@ fun ParlourOnboardingScreen(
                         }
 
                         3 -> {
-                            Text(
-                                text = "WhatsApp, Missed Calls & Reminders",
-                                style = MaterialTheme.typography.titleLarge,
-                            )
+                            Text("WhatsApp, Missed Calls & Reminders", style = MaterialTheme.typography.headlineSmall)
                             Surface(
                                 color = ForestGreenContainer.copy(alpha = 0.65f),
                                 shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Text(
-                                    text = "Sandbox / Demo Mode active by default: WhatsApp Cloud API & Telephony calls are safely queued in sandbox logs until you connect live Meta/Exotel credentials.",
+                                    text = "Sandbox Mode active by default: WhatsApp & Telephony calls log safely in Firestore until you connect live Meta/Exotel credentials.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = ForestGreen,
                                     modifier = Modifier.padding(12.dp),
@@ -779,8 +1008,6 @@ fun ParlourOnboardingScreen(
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(6.dp))
-
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -830,11 +1057,7 @@ fun ParlourOnboardingScreen(
                                 .testTag("onboarding_primary_cta"),
                         ) {
                             if (isSubmitting) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(20.dp),
-                                    color = Color.White,
-                                    strokeWidth = 2.dp,
-                                )
+                                CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
                             } else if (step < 3) {
                                 Text("Continue")
                                 Spacer(Modifier.width(6.dp))
@@ -847,6 +1070,140 @@ fun ParlourOnboardingScreen(
                         }
                     }
                 }
+            }
+        }
+
+        if (isWide) {
+            // Native Tablet 2-Pane Setup Wizard
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(24.dp),
+                horizontalArrangement = Arrangement.spacedBy(24.dp),
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(26.dp),
+                    color = ForestGreen,
+                    modifier = Modifier
+                        .weight(0.36f)
+                        .fillMaxHeight(),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(24.dp),
+                        verticalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(Color.White.copy(alpha = 0.16f)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(Icons.Default.Storefront, contentDescription = null, tint = Color.White)
+                                }
+                                Column {
+                                    Text("Parlour Setup", style = MaterialTheme.typography.headlineSmall, color = Color.White)
+                                    Text(defaultEmail, style = MaterialTheme.typography.bodySmall, color = BlushContainer)
+                                }
+                            }
+
+                            HorizontalDivider(color = Color.White.copy(alpha = 0.18f))
+
+                            stepLabels.forEachIndexed { idx, (title, desc) ->
+                                val active = step == idx + 1
+                                val done = step > idx + 1
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = if (active) Color.White.copy(alpha = 0.16f) else Color.Transparent,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.CheckCircle,
+                                            contentDescription = null,
+                                            tint = if (done || active) BlushContainer else Color.White.copy(alpha = 0.35f),
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                        Column {
+                                            Text(title, style = MaterialTheme.typography.titleSmall, color = Color.White)
+                                            Text(desc, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.72f))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        OutlinedButton(
+                            onClick = onSignOut,
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.45f)),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text("Switch Google Account")
+                        }
+                    }
+                }
+
+                formCard(
+                    Modifier
+                        .weight(0.64f)
+                        .fillMaxHeight(),
+                )
+            }
+        } else {
+            // Compact Phone Onboarding
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column {
+                        Text("Parlour Setup", style = MaterialTheme.typography.headlineSmall)
+                        Text("Step $step of 3 • $defaultEmail", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    TextButton(onClick = onSignOut) { Text("Switch") }
+                }
+
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("Profile", "Hours", "WhatsApp").forEachIndexed { idx, label ->
+                        val active = step >= idx + 1
+                        Column(modifier = Modifier.weight(1f)) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(5.dp)
+                                    .clip(CircleShape)
+                                    .background(if (active) ForestGreen else WarmSand),
+                            )
+                            Spacer(Modifier.height(3.dp))
+                            Text(label, style = MaterialTheme.typography.labelSmall, color = if (active) ForestGreen else MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+
+                formCard(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                )
             }
         }
     }

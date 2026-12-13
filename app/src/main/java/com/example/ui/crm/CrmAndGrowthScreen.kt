@@ -91,6 +91,7 @@ fun CrmAndGrowthScreen(
     campaigns: List<MarketingCampaign>,
     reviews: List<CustomerReview>,
     isGeneratingCopy: Boolean,
+    isWideScreen: Boolean,
     onAddCustomer: (String, String, String, String, String, String) -> Unit,
     onUpdateCustomer: (String, String, String) -> Unit,
     onCreateCampaign: (String, String, String, String, String, String, String, Boolean) -> Unit,
@@ -103,18 +104,21 @@ fun CrmAndGrowthScreen(
     var selectedTab by remember { mutableIntStateOf(0) }
     var showAddCustomer by remember { mutableStateOf(false) }
     var inspectedCustomer by remember { mutableStateOf<Customer?>(null) }
+    var selectedTabletCustomerId by remember { mutableStateOf<String?>(null) }
     var showNewCampaignDialog by remember { mutableStateOf(false) }
     var prefillCampaign by remember { mutableStateOf<Triple<String, String, String>?>(null) }
     var showAddReviewDialog by remember { mutableStateOf(false) }
 
+    val activeTabletCustomer = customers.firstOrNull { it.id == selectedTabletCustomerId } ?: customers.firstOrNull()
+
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = if (isWideScreen) 20.dp else 16.dp, vertical = 12.dp),
     ) {
         SingleChoiceSegmentedButtonRow(
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxWidth(if (isWideScreen) 0.52f else 1f)
                 .testTag("crm_segment_row"),
         ) {
             listOf("Customer CRM", "Campaigns", "Reviews").forEachIndexed { idx, label ->
@@ -128,22 +132,91 @@ fun CrmAndGrowthScreen(
             }
         }
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(14.dp))
 
         when (selectedTab) {
-            0 -> CustomerCrmPane(
-                customers = customers,
-                onAddClick = { showAddCustomer = true },
-                onSelectCustomer = { inspectedCustomer = it },
-                onQuickWinBack = { cust ->
-                    val msg = "Hi ${cust.name}! It's been ${cust.lastVisitDaysAgo} days since your last visit to ${parlour.parlourName}. Enjoy a special ₹100 discount on your next facial booking!"
-                    onSendWinBackMessage(cust, msg)
-                },
-            )
+            0 -> {
+                if (isWideScreen) {
+                    // True Native Android Material 3 List-Detail Split Pane
+                    Row(
+                        modifier = Modifier.fillMaxSize(),
+                        horizontalArrangement = Arrangement.spacedBy(18.dp),
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(22.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            tonalElevation = 1.dp,
+                            border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier
+                                .weight(0.45f)
+                                .fillMaxSize(),
+                        ) {
+                            Box(modifier = Modifier.padding(14.dp)) {
+                                CustomerCrmPane(
+                                    customers = customers,
+                                    selectedCustomerId = activeTabletCustomer?.id,
+                                    onAddClick = { showAddCustomer = true },
+                                    onSelectCustomer = { selectedTabletCustomerId = it.id },
+                                    onQuickWinBack = { cust ->
+                                        val msg = "Hi ${cust.name}! It's been ${cust.lastVisitDaysAgo} days since your last visit to ${parlour.parlourName}. Enjoy a special ₹100 discount on your next facial booking!"
+                                        onSendWinBackMessage(cust, msg)
+                                    },
+                                )
+                            }
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(22.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            tonalElevation = 1.dp,
+                            border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier
+                                .weight(0.55f)
+                                .fillMaxSize(),
+                        ) {
+                            if (activeTabletCustomer != null) {
+                                CustomerDetailInlinePane(
+                                    customer = activeTabletCustomer,
+                                    appointments = appointments.filter {
+                                        it.customerName.equals(activeTabletCustomer.name, true) || it.customerId == activeTabletCustomer.id
+                                    },
+                                    isGeneratingCopy = isGeneratingCopy,
+                                    onGenerateAiWinBack = { callback ->
+                                        onGenerateAiCopy(
+                                            "Write a warm personalized WhatsApp retention or win-back message for ${activeTabletCustomer.name} (${activeTabletCustomer.loyaltyTier} guest, last visit ${activeTabletCustomer.lastVisitLabel}, preferred stylist ${activeTabletCustomer.preferredStaffName}) with a ₹100 facial offer.",
+                                            callback,
+                                        )
+                                    },
+                                    onSendMessage = { msg -> onSendWinBackMessage(activeTabletCustomer, msg) },
+                                    onSaveNotesAndTier = { notes, tier ->
+                                        onUpdateCustomer(activeTabletCustomer.id, notes, tier)
+                                    },
+                                )
+                            } else {
+                                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    Text("Select a customer to view full profile & AI win-back tools", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    CustomerCrmPane(
+                        customers = customers,
+                        selectedCustomerId = null,
+                        onAddClick = { showAddCustomer = true },
+                        onSelectCustomer = { inspectedCustomer = it },
+                        onQuickWinBack = { cust ->
+                            val msg = "Hi ${cust.name}! It's been ${cust.lastVisitDaysAgo} days since your last visit to ${parlour.parlourName}. Enjoy a special ₹100 discount on your next facial booking!"
+                            onSendWinBackMessage(cust, msg)
+                        },
+                    )
+                }
+            }
 
             1 -> CampaignsPane(
                 parlourName = parlour.parlourName,
                 campaigns = campaigns,
+                isWideScreen = isWideScreen,
                 onNewCampaignClick = {
                     prefillCampaign = null
                     showNewCampaignDialog = true
@@ -161,6 +234,7 @@ fun CrmAndGrowthScreen(
             2 -> ReviewsPane(
                 reviews = reviews,
                 isGeneratingCopy = isGeneratingCopy,
+                isWideScreen = isWideScreen,
                 onAddReviewClick = { showAddReviewDialog = true },
                 onDraftAiReply = onDraftReviewReply,
                 onResolve = onResolveReview,
@@ -179,24 +253,26 @@ fun CrmAndGrowthScreen(
         )
     }
 
-    inspectedCustomer?.let { cust ->
-        CustomerDetailDialog(
-            customer = cust,
-            appointments = appointments.filter { it.customerName.equals(cust.name, true) || it.customerId == cust.id },
-            isGeneratingCopy = isGeneratingCopy,
-            onGenerateAiWinBack = { callback ->
-                onGenerateAiCopy(
-                    "Write a warm personalized WhatsApp retention or win-back message for ${cust.name} (${cust.loyaltyTier} guest, last visit ${cust.lastVisitLabel}, preferred stylist ${cust.preferredStaffName}) with a ₹100 facial offer.",
-                    callback,
-                )
-            },
-            onSendMessage = { msg -> onSendWinBackMessage(cust, msg) },
-            onSaveNotesAndTier = { notes, tier ->
-                onUpdateCustomer(cust.id, notes, tier)
-                inspectedCustomer = null
-            },
-            onDismiss = { inspectedCustomer = null },
-        )
+    if (!isWideScreen) {
+        inspectedCustomer?.let { cust ->
+            CustomerDetailDialog(
+                customer = cust,
+                appointments = appointments.filter { it.customerName.equals(cust.name, true) || it.customerId == cust.id },
+                isGeneratingCopy = isGeneratingCopy,
+                onGenerateAiWinBack = { callback ->
+                    onGenerateAiCopy(
+                        "Write a warm personalized WhatsApp retention or win-back message for ${cust.name} (${cust.loyaltyTier} guest, last visit ${cust.lastVisitLabel}, preferred stylist ${cust.preferredStaffName}) with a ₹100 facial offer.",
+                        callback,
+                    )
+                },
+                onSendMessage = { msg -> onSendWinBackMessage(cust, msg) },
+                onSaveNotesAndTier = { notes, tier ->
+                    onUpdateCustomer(cust.id, notes, tier)
+                    inspectedCustomer = null
+                },
+                onDismiss = { inspectedCustomer = null },
+            )
+        }
     }
 
     if (showNewCampaignDialog) {
@@ -226,6 +302,7 @@ fun CrmAndGrowthScreen(
 @Composable
 private fun CustomerCrmPane(
     customers: List<Customer>,
+    selectedCustomerId: String?,
     onAddClick: () -> Unit,
     onSelectCustomer: (Customer) -> Unit,
     onQuickWinBack: (Customer) -> Unit,
@@ -312,14 +389,16 @@ private fun CustomerCrmPane(
                     "REGULAR" -> ForestGreenContainer to ForestGreen
                     else -> BlushContainer to BlushPink
                 }
+                val isSelected = selectedCustomerId == cust.id
 
                 GlowCard(
+                    containerColor = if (isSelected) ForestGreenContainer.copy(alpha = 0.55f) else MaterialTheme.colorScheme.surface,
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { onSelectCustomer(cust) },
                 ) {
                     Column(
-                        modifier = Modifier.padding(16.dp),
+                        modifier = Modifier.padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Row(
@@ -334,7 +413,7 @@ private fun CustomerCrmPane(
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(44.dp)
+                                        .size(42.dp)
                                         .clip(CircleShape)
                                         .background(tierBg),
                                     contentAlignment = Alignment.Center,
@@ -387,9 +466,176 @@ private fun CustomerCrmPane(
 }
 
 @Composable
+private fun CustomerDetailInlinePane(
+    customer: Customer,
+    appointments: List<Appointment>,
+    isGeneratingCopy: Boolean,
+    onGenerateAiWinBack: ((String) -> Unit) -> Unit,
+    onSendMessage: (String) -> Unit,
+    onSaveNotesAndTier: (String, String) -> Unit,
+) {
+    var notes by remember(customer.id, customer.notes) { mutableStateOf(customer.notes) }
+    var tier by remember(customer.id, customer.loyaltyTier) { mutableStateOf(customer.loyaltyTier) }
+    var aiMsg by remember(customer.id) { mutableStateOf("") }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .size(54.dp)
+                            .clip(CircleShape)
+                            .background(ForestGreenContainer),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(customer.name.take(1).uppercase(), style = MaterialTheme.typography.headlineSmall, color = ForestGreen)
+                    }
+                    Column {
+                        Text(customer.name, style = MaterialTheme.typography.headlineSmall)
+                        Text("${customer.phone} • Birthday: ${customer.birthdayMmDd.ifBlank { "Not set" }}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                StatusPill(tier, BlushContainer, BlushPink)
+            }
+        }
+
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Surface(color = WarmSand.copy(alpha = 0.6f), shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f)) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Text("Total Visits", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("${customer.totalVisits}", style = MaterialTheme.typography.titleLarge, color = ForestGreen)
+                    }
+                }
+                Surface(color = WarmSand.copy(alpha = 0.6f), shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f)) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Text("Lifetime Spend", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("₹${customer.totalSpentInr}", style = MaterialTheme.typography.titleLarge, color = ForestGreen)
+                    }
+                }
+                Surface(color = WarmSand.copy(alpha = 0.6f), shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f)) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Text("Preferred Staff", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(customer.preferredStaffName.ifBlank { "Any" }, style = MaterialTheme.typography.titleMedium, color = BlushPink)
+                    }
+                }
+            }
+        }
+
+        item {
+            Text("Loyalty Tier", style = MaterialTheme.typography.labelLarge)
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                listOf("NEW", "REGULAR", "VIP", "INACTIVE").forEach { t ->
+                    FilterChip(selected = tier == t, onClick = { tier = t }, label = { Text(t) })
+                }
+            }
+        }
+
+        item {
+            OutlinedTextField(
+                value = notes,
+                onValueChange = { notes = it },
+                label = { Text("Skin, Hair & Service Notes") },
+                minLines = 2,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(8.dp))
+            Button(
+                onClick = { onSaveNotesAndTier(notes, tier) },
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = ForestGreen),
+            ) {
+                Text("Save Profile Changes")
+            }
+        }
+
+        item {
+            Surface(
+                color = BlushContainer.copy(alpha = 0.45f),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Gemini AI Personal Retention & Win-Back", style = MaterialTheme.typography.titleSmall, color = ForestGreen)
+                    OutlinedButton(
+                        onClick = { onGenerateAiWinBack { aiMsg = it } },
+                        enabled = !isGeneratingCopy,
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        if (isGeneratingCopy) {
+                            CircularProgressIndicator(modifier = Modifier.size(15.dp), strokeWidth = 2.dp)
+                        } else {
+                            Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = BlushPink, modifier = Modifier.size(16.dp))
+                        }
+                        Spacer(Modifier.width(6.dp))
+                        Text("Draft Personal WhatsApp Message")
+                    }
+                    if (aiMsg.isNotBlank()) {
+                        Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(12.dp)) {
+                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(aiMsg, style = MaterialTheme.typography.bodySmall)
+                                Button(
+                                    onClick = { onSendMessage(aiMsg) },
+                                    colors = ButtonDefaults.buttonColors(containerColor = ForestGreen),
+                                    shape = RoundedCornerShape(10.dp),
+                                ) { Text("Queue WhatsApp (Sandbox)") }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Text("Booking History (${appointments.size})", style = MaterialTheme.typography.titleMedium)
+        }
+
+        if (appointments.isEmpty()) {
+            item {
+                Text("No recorded appointments yet for ${customer.name}.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        } else {
+            items(appointments, key = { "hist_${it.id}" }) { apt ->
+                val (bg, fg) = statusColors(apt.status)
+                Surface(color = WarmSand.copy(alpha = 0.45f), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column {
+                            Text(apt.serviceName, style = MaterialTheme.typography.titleSmall)
+                            Text("${apt.dateIso} • ${apt.timeSlot} • ${apt.staffName}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("₹${apt.servicePriceInr}", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                            StatusPill(apt.status, bg, fg)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun CampaignsPane(
     parlourName: String,
     campaigns: List<MarketingCampaign>,
+    isWideScreen: Boolean,
     onNewCampaignClick: () -> Unit,
     onUseFestivalTemplate: (String, String, String) -> Unit,
 ) {
@@ -411,12 +657,12 @@ private fun CampaignsPane(
                     onClick = onNewCampaignClick,
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = ForestGreen),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                     modifier = Modifier.testTag("new_campaign_button"),
                 ) {
                     Icon(Icons.Default.Campaign, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Create")
+                    Text("Create Campaign")
                 }
             }
         }
@@ -453,40 +699,56 @@ private fun CampaignsPane(
             Text("Active & Scheduled Campaigns", style = MaterialTheme.typography.titleMedium)
         }
 
-        items(campaigns, key = { it.id }) { camp ->
-            val (bg, fg) = statusColors(camp.status)
-            GlowCard(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.Top,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(camp.title, style = MaterialTheme.typography.titleMedium)
-                            Text("${camp.targetSegment} • ${camp.scheduledDateLabel}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        StatusPill(camp.status, bg, fg)
+        if (isWideScreen) {
+            items(campaigns.chunked(2), key = { pair -> pair.joinToString("_") { it.id } }) { pair ->
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    pair.forEach { camp ->
+                        CampaignCard(camp, Modifier.weight(1f))
                     }
-                    if (camp.discountOffer.isNotBlank()) {
-                        StatusPill(camp.discountOffer, BlushContainer, BlushPink)
-                    }
-                    Surface(
-                        color = WarmSand.copy(alpha = 0.65f),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(camp.messageBody, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(10.dp))
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text("Sent: ${camp.recipientsCount}", style = MaterialTheme.typography.labelMedium)
-                        Text("Replies: ${camp.responsesCount}", style = MaterialTheme.typography.labelMedium, color = ForestGreen)
-                        Text("Bookings: ${camp.conversionsCount}", style = MaterialTheme.typography.labelMedium, color = BlushPink, fontWeight = FontWeight.Bold)
-                    }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
                 }
+            }
+        } else {
+            items(campaigns, key = { it.id }) { camp ->
+                CampaignCard(camp, Modifier.fillMaxWidth())
+            }
+        }
+    }
+}
+
+@Composable
+private fun CampaignCard(camp: MarketingCampaign, modifier: Modifier = Modifier) {
+    val (bg, fg) = statusColors(camp.status)
+    GlowCard(modifier = modifier) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(camp.title, style = MaterialTheme.typography.titleMedium)
+                    Text("${camp.targetSegment} • ${camp.scheduledDateLabel}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                StatusPill(camp.status, bg, fg)
+            }
+            if (camp.discountOffer.isNotBlank()) {
+                StatusPill(camp.discountOffer, BlushContainer, BlushPink)
+            }
+            Surface(
+                color = WarmSand.copy(alpha = 0.65f),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(camp.messageBody, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(10.dp))
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text("Sent: ${camp.recipientsCount}", style = MaterialTheme.typography.labelMedium)
+                Text("Replies: ${camp.responsesCount}", style = MaterialTheme.typography.labelMedium, color = ForestGreen)
+                Text("Bookings: ${camp.conversionsCount}", style = MaterialTheme.typography.labelMedium, color = BlushPink, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -496,6 +758,7 @@ private fun CampaignsPane(
 private fun ReviewsPane(
     reviews: List<CustomerReview>,
     isGeneratingCopy: Boolean,
+    isWideScreen: Boolean,
     onAddReviewClick: () -> Unit,
     onDraftAiReply: (CustomerReview) -> Unit,
     onResolve: (CustomerReview) -> Unit,
@@ -565,75 +828,97 @@ private fun ReviewsPane(
             }
         }
 
-        items(reviews, key = { it.id }) { rev ->
-            val (bg, fg) = statusColors(rev.followUpStatus)
-            GlowCard(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
+        if (isWideScreen) {
+            items(reviews.chunked(2), key = { pair -> pair.joinToString("_") { it.id } }) { pair ->
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    pair.forEach { rev ->
+                        ReviewCard(rev, isGeneratingCopy, onDraftAiReply, onResolve, Modifier.weight(1f))
+                    }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+        } else {
+            items(reviews, key = { it.id }) { rev ->
+                ReviewCard(rev, isGeneratingCopy, onDraftAiReply, onResolve, Modifier.fillMaxWidth())
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReviewCard(
+    rev: CustomerReview,
+    isGeneratingCopy: Boolean,
+    onDraftAiReply: (CustomerReview) -> Unit,
+    onResolve: (CustomerReview) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val (bg, fg) = statusColors(rev.followUpStatus)
+    GlowCard(modifier = modifier) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(rev.customerName, style = MaterialTheme.typography.titleMedium)
+                    Text(rev.serviceName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    repeat(rev.rating.toInt().coerceIn(1, 5)) {
+                        Icon(Icons.Default.Star, contentDescription = null, tint = ChampagneGold, modifier = Modifier.size(16.dp))
+                    }
+                }
+            }
+
+            Text("\"${rev.comment}\"", style = MaterialTheme.typography.bodyMedium)
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StatusPill(rev.followUpStatus.replace("_", " "), bg, fg)
+                if (rev.googleReviewSent) {
+                    StatusPill("Google Review Link Sent", StatusEmeraldBg, StatusEmerald)
+                }
+            }
+
+            if (rev.aiReplyDraft.isNotBlank()) {
+                Surface(
+                    color = BlushContainer.copy(alpha = 0.6f),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(10.dp)) {
+                        Text("Gemini AI Suggested Reply:", style = MaterialTheme.typography.labelSmall, color = BlushPink, fontWeight = FontWeight.Bold)
+                        Text(rev.aiReplyDraft, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = { onDraftAiReply(rev) },
+                    enabled = !isGeneratingCopy,
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                ) {
+                    if (isGeneratingCopy) {
+                        CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                    } else {
+                        Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = BlushPink, modifier = Modifier.size(15.dp))
+                    }
+                    Spacer(Modifier.width(5.dp))
+                    Text("Draft AI Reply")
+                }
+                if (rev.followUpStatus == "NEEDS_FOLLOWUP") {
+                    Button(
+                        onClick = { onResolve(rev) },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = ForestGreen),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(rev.customerName, style = MaterialTheme.typography.titleMedium)
-                            Text(rev.serviceName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            repeat(rev.rating.toInt().coerceIn(1, 5)) {
-                                Icon(Icons.Default.Star, contentDescription = null, tint = ChampagneGold, modifier = Modifier.size(16.dp))
-                            }
-                        }
-                    }
-
-                    Text("\"${rev.comment}\"", style = MaterialTheme.typography.bodyMedium)
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        StatusPill(rev.followUpStatus.replace("_", " "), bg, fg)
-                        if (rev.googleReviewSent) {
-                            StatusPill("Google Review Link Sent", StatusEmeraldBg, StatusEmerald)
-                        }
-                    }
-
-                    if (rev.aiReplyDraft.isNotBlank()) {
-                        Surface(
-                            color = BlushContainer.copy(alpha = 0.6f),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Column(modifier = Modifier.padding(10.dp)) {
-                                Text("Gemini AI Suggested Reply:", style = MaterialTheme.typography.labelSmall, color = BlushPink, fontWeight = FontWeight.Bold)
-                                Text(rev.aiReplyDraft, style = MaterialTheme.typography.bodySmall)
-                            }
-                        }
-                    }
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(
-                            onClick = { onDraftAiReply(rev) },
-                            enabled = !isGeneratingCopy,
-                            shape = RoundedCornerShape(12.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                        ) {
-                            if (isGeneratingCopy) {
-                                CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
-                            } else {
-                                Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = BlushPink, modifier = Modifier.size(15.dp))
-                            }
-                            Spacer(Modifier.width(5.dp))
-                            Text("Draft AI Reply")
-                        }
-                        if (rev.followUpStatus == "NEEDS_FOLLOWUP") {
-                            Button(
-                                onClick = { onResolve(rev) },
-                                shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = ForestGreen),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            ) {
-                                Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(15.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("Resolve")
-                            }
-                        }
+                        Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Resolve")
                     }
                 }
             }

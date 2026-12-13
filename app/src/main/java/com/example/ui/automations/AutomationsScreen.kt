@@ -76,6 +76,7 @@ fun AutomationsScreen(
     missedCalls: List<MissedCallLog>,
     messages: List<WhatsAppMessage>,
     isGeneratingCopy: Boolean,
+    isWideScreen: Boolean,
     initialSubTab: Int = 0,
     onToggleAutomation: (AutomationRule, Boolean) -> Unit,
     onSaveAutomationTemplate: (AutomationRule, String, String) -> Unit,
@@ -85,51 +86,126 @@ fun AutomationsScreen(
     onMarkMissedCallStatus: (MissedCallLog, String) -> Unit,
     onSendManualWhatsApp: (String, String, String) -> Unit,
 ) {
-    var selectedSubTab by remember(initialSubTab) { mutableIntStateOf(initialSubTab) }
+    var selectedSubTab by remember(initialSubTab, isWideScreen) {
+        mutableIntStateOf(if (isWideScreen && initialSubTab >= 1) 1 else initialSubTab)
+    }
     var editingRule by remember { mutableStateOf<AutomationRule?>(null) }
     var showSimulateCallDialog by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = if (isWideScreen) 20.dp else 16.dp, vertical = 12.dp),
     ) {
-        SingleChoiceSegmentedButtonRow(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("automations_segment_row"),
-        ) {
-            listOf("Control Centre (${automations.count { it.enabled }})", "Missed Calls", "WhatsApp Log").forEachIndexed { idx, label ->
-                SegmentedButton(
-                    selected = selectedSubTab == idx,
-                    onClick = { selectedSubTab = idx },
-                    shape = SegmentedButtonDefaults.itemShape(index = idx, count = 3),
-                ) {
-                    Text(label, maxLines = 1, style = MaterialTheme.typography.labelMedium)
+        if (isWideScreen) {
+            SingleChoiceSegmentedButtonRow(
+                modifier = Modifier
+                    .fillMaxWidth(0.55f)
+                    .testTag("automations_segment_row"),
+            ) {
+                listOf(
+                    "Control Centre (${automations.count { it.enabled }}/${automations.size})",
+                    "Missed Calls & WhatsApp Live",
+                ).forEachIndexed { idx, label ->
+                    SegmentedButton(
+                        selected = selectedSubTab == idx,
+                        onClick = { selectedSubTab = idx },
+                        shape = SegmentedButtonDefaults.itemShape(index = idx, count = 2),
+                    ) {
+                        Text(label, maxLines = 1, style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+            }
+        } else {
+            SingleChoiceSegmentedButtonRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("automations_segment_row"),
+            ) {
+                listOf("Control Centre (${automations.count { it.enabled }})", "Missed Calls", "WhatsApp Log").forEachIndexed { idx, label ->
+                    SegmentedButton(
+                        selected = selectedSubTab == idx,
+                        onClick = { selectedSubTab = idx },
+                        shape = SegmentedButtonDefaults.itemShape(index = idx, count = 3),
+                    ) {
+                        Text(label, maxLines = 1, style = MaterialTheme.typography.labelMedium)
+                    }
                 }
             }
         }
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(14.dp))
 
-        when (selectedSubTab) {
-            0 -> AutomationControlCentreList(
-                automations = automations,
-                onToggle = onToggleAutomation,
-                onConfigure = { editingRule = it },
-            )
+        if (isWideScreen) {
+            if (selectedSubTab == 0) {
+                AutomationControlCentreList(
+                    automations = automations,
+                    isWideScreen = true,
+                    onToggle = onToggleAutomation,
+                    onConfigure = { editingRule = it },
+                )
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalArrangement = Arrangement.spacedBy(18.dp),
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(22.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        tonalElevation = 1.dp,
+                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier
+                            .weight(0.5f)
+                            .fillMaxSize(),
+                    ) {
+                        Box(modifier = Modifier.padding(14.dp)) {
+                            MissedCallManagementPane(
+                                missedCalls = missedCalls,
+                                onOpenSimulate = { showSimulateCallDialog = true },
+                                onTriggerFollowUp = onTriggerMissedCallFollowUp,
+                                onMarkStatus = onMarkMissedCallStatus,
+                            )
+                        }
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(22.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        tonalElevation = 1.dp,
+                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier
+                            .weight(0.5f)
+                            .fillMaxSize(),
+                    ) {
+                        Box(modifier = Modifier.padding(14.dp)) {
+                            WhatsAppHistoryPane(
+                                messages = messages,
+                                onSendManual = onSendManualWhatsApp,
+                            )
+                        }
+                    }
+                }
+            }
+        } else {
+            when (selectedSubTab) {
+                0 -> AutomationControlCentreList(
+                    automations = automations,
+                    isWideScreen = false,
+                    onToggle = onToggleAutomation,
+                    onConfigure = { editingRule = it },
+                )
 
-            1 -> MissedCallManagementPane(
-                missedCalls = missedCalls,
-                onOpenSimulate = { showSimulateCallDialog = true },
-                onTriggerFollowUp = onTriggerMissedCallFollowUp,
-                onMarkStatus = onMarkMissedCallStatus,
-            )
+                1 -> MissedCallManagementPane(
+                    missedCalls = missedCalls,
+                    onOpenSimulate = { showSimulateCallDialog = true },
+                    onTriggerFollowUp = onTriggerMissedCallFollowUp,
+                    onMarkStatus = onMarkMissedCallStatus,
+                )
 
-            2 -> WhatsAppHistoryPane(
-                messages = messages,
-                onSendManual = onSendManualWhatsApp,
-            )
+                2 -> WhatsAppHistoryPane(
+                    messages = messages,
+                    onSendManual = onSendManualWhatsApp,
+                )
+            }
         }
     }
 
@@ -188,9 +264,11 @@ fun AutomationsScreen(
 @Composable
 private fun AutomationControlCentreList(
     automations: List<AutomationRule>,
+    isWideScreen: Boolean,
     onToggle: (AutomationRule, Boolean) -> Unit,
     onConfigure: (AutomationRule) -> Unit,
 ) {
+    val sorted = automations.sortedBy { it.id }
     LazyColumn(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         contentPadding = PaddingValues(bottom = 84.dp),
@@ -224,13 +302,51 @@ private fun AutomationControlCentreList(
             }
         }
 
-        items(automations.sortedBy { it.id }, key = { it.id }) { rule ->
-            val (modeBg, modeFg) = statusColors(rule.mode)
-            GlowCard(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+        if (isWideScreen) {
+            items(sorted.chunked(2), key = { chunk -> chunk.joinToString("_") { it.id } }) { pair ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    pair.forEach { rule ->
+                        AutomationRuleCard(
+                            rule = rule,
+                            onToggle = onToggle,
+                            onConfigure = onConfigure,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    if (pair.size == 1) {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+        } else {
+            items(sorted, key = { it.id }) { rule ->
+                AutomationRuleCard(
+                    rule = rule,
+                    onToggle = onToggle,
+                    onConfigure = onConfigure,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AutomationRuleCard(
+    rule: AutomationRule,
+    onToggle: (AutomationRule, Boolean) -> Unit,
+    onConfigure: (AutomationRule) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val (modeBg, modeFg) = statusColors(rule.mode)
+    GlowCard(modifier = modifier) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -302,8 +418,6 @@ private fun AutomationControlCentreList(
                             Text("Configure", style = MaterialTheme.typography.labelMedium)
                         }
                     }
-                }
-            }
         }
     }
 }

@@ -89,6 +89,8 @@ fun StudioAndAdminScreen(
     staff: List<StaffMember>,
     isPlatformAdmin: Boolean,
     adminParlours: List<ParlourProfile>,
+    isWideScreen: Boolean,
+    initialSubTab: Int = 0,
     onAddService: (String, String, Long, Long, String) -> Unit,
     onToggleService: (SalonService, Boolean) -> Unit,
     onDeleteService: (String) -> Unit,
@@ -98,21 +100,21 @@ fun StudioAndAdminScreen(
     onAdminUpdateParlour: (String, String, String, String) -> Unit,
     onSignOut: () -> Unit,
 ) {
-    var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedTab by remember(initialSubTab) { mutableIntStateOf(initialSubTab) }
     var showAddService by remember { mutableStateOf(false) }
     var showAddStaff by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = if (isWideScreen) 20.dp else 16.dp, vertical = 12.dp),
     ) {
         SingleChoiceSegmentedButtonRow(
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxWidth(if (isWideScreen) 0.52f else 1f)
                 .testTag("studio_segment_row"),
         ) {
-            listOf("Services & Staff", "Integrations", "Admin SaaS").forEachIndexed { idx, label ->
+            listOf("Services & Staff", "Integrations & Maps", "Admin SaaS").forEachIndexed { idx, label ->
                 SegmentedButton(
                     selected = selectedTab == idx,
                     onClick = { selectedTab = idx },
@@ -123,12 +125,13 @@ fun StudioAndAdminScreen(
             }
         }
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(14.dp))
 
         when (selectedTab) {
             0 -> ServicesAndStaffPane(
                 services = services,
                 staff = staff,
+                isWideScreen = isWideScreen,
                 onAddServiceClick = { showAddService = true },
                 onToggleService = onToggleService,
                 onDeleteService = onDeleteService,
@@ -138,6 +141,7 @@ fun StudioAndAdminScreen(
 
             1 -> IntegrationsAndProfilePane(
                 parlour = parlour,
+                isWideScreen = isWideScreen,
                 onUpdateSettings = onUpdateParlourSettings,
                 onSignOut = onSignOut,
             )
@@ -176,127 +180,186 @@ fun StudioAndAdminScreen(
 private fun ServicesAndStaffPane(
     services: List<SalonService>,
     staff: List<StaffMember>,
+    isWideScreen: Boolean,
     onAddServiceClick: () -> Unit,
     onToggleService: (SalonService, Boolean) -> Unit,
     onDeleteService: (String) -> Unit,
     onAddStaffClick: () -> Unit,
     onToggleStaff: (StaffMember, Boolean) -> Unit,
 ) {
-    LazyColumn(
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        contentPadding = PaddingValues(bottom = 84.dp),
-    ) {
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+    if (isWideScreen) {
+        // Native Tablet 2-Pane: Services Catalog (Left) + Beauticians & Staff (Right)
+        Row(
+            modifier = Modifier.fillMaxSize(),
+            horizontalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 1.dp,
+                border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier
+                    .weight(0.54f)
+                    .fillMaxSize(),
             ) {
-                Text("Services & INR Pricing (${services.size})", style = MaterialTheme.typography.titleMedium)
-                Button(
-                    onClick = onAddServiceClick,
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = ForestGreen),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    modifier = Modifier.testTag("add_service_button"),
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(16.dp),
                 ) {
-                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Service")
-                }
-            }
-        }
-
-        items(services, key = { it.id }) { srv ->
-            GlowCard(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(14.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(Icons.Default.Spa, contentDescription = null, tint = BlushPink, modifier = Modifier.size(16.dp))
-                            Text(srv.name, style = MaterialTheme.typography.titleSmall)
-                        }
-                        Text(
-                            text = "${srv.category} • ₹${srv.priceInr} • ${srv.durationMins} mins • ${srv.bookingCount} bookings",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = ForestGreen,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        if (srv.description.isNotBlank()) {
-                            Text(srv.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Switch(checked = srv.available, onCheckedChange = { onToggleService(srv, it) })
-                        IconButton(onClick = { onDeleteService(srv.id) }) {
-                            Icon(Icons.Default.Delete, contentDescription = "Delete service", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                }
-            }
-        }
-
-        item {
-            Spacer(Modifier.height(6.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("Beauticians & Staff (${staff.size})", style = MaterialTheme.typography.titleMedium)
-                Button(
-                    onClick = onAddStaffClick,
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = BlushPink),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    modifier = Modifier.testTag("add_staff_button"),
-                ) {
-                    Icon(Icons.Default.PersonAdd, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Staff")
-                }
-            }
-        }
-
-        items(staff, key = { it.id }) { member ->
-            GlowCard(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(14.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(CircleShape)
-                                .background(ForestGreenContainer),
-                            contentAlignment = Alignment.Center,
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(member.name.take(1).uppercase(), style = MaterialTheme.typography.titleMedium, color = ForestGreen)
-                        }
-                        Column {
-                            Text(member.name, style = MaterialTheme.typography.titleSmall)
-                            Text("${member.role} • ${member.workingHours}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(member.specialization, style = MaterialTheme.typography.bodySmall, color = BlushPink)
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Icon(Icons.Default.Star, contentDescription = null, tint = ChampagneGold, modifier = Modifier.size(14.dp))
-                                Text("${member.rating} • ${member.appointmentsCompleted} completed", style = MaterialTheme.typography.labelSmall)
+                            Text("Services & INR Pricing (${services.size})", style = MaterialTheme.typography.titleMedium)
+                            Button(
+                                onClick = onAddServiceClick,
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = ForestGreen),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                modifier = Modifier.testTag("add_service_button"),
+                            ) {
+                                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Add Service")
                             }
                         }
                     }
-                    Switch(checked = member.active, onCheckedChange = { onToggleStaff(member, it) })
+                    items(services, key = { it.id }) { srv ->
+                        ServiceRowCard(srv, onToggleService, onDeleteService)
+                    }
+                }
+            }
+
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 1.dp,
+                border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier
+                    .weight(0.46f)
+                    .fillMaxSize(),
+            ) {
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(16.dp),
+                ) {
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("Beauticians & Staff (${staff.size})", style = MaterialTheme.typography.titleMedium)
+                            Button(
+                                onClick = onAddStaffClick,
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = BlushPink),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                modifier = Modifier.testTag("add_staff_button"),
+                            ) {
+                                Icon(Icons.Default.PersonAdd, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Add Staff")
+                            }
+                        }
+                    }
+                    items(staff, key = { it.id }) { member ->
+                        StaffRowCard(member, onToggleStaff)
+                    }
+                }
+            }
+        }
+    } else {
+        LazyColumn(
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(bottom = 84.dp),
+        ) {
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Services & INR Pricing (${services.size})", style = MaterialTheme.typography.titleMedium)
+                    Button(
+                        onClick = onAddServiceClick,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = ForestGreen),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier.testTag("add_service_button"),
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Service")
+                    }
+                }
+            }
+            items(services, key = { it.id }) { srv ->
+                ServiceRowCard(srv, onToggleService, onDeleteService)
+            }
+            item {
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Beauticians & Staff (${staff.size})", style = MaterialTheme.typography.titleMedium)
+                    Button(
+                        onClick = onAddStaffClick,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = BlushPink),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier.testTag("add_staff_button"),
+                    ) {
+                        Icon(Icons.Default.PersonAdd, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Staff")
+                    }
+                }
+            }
+            items(staff, key = { it.id }) { member ->
+                StaffRowCard(member, onToggleStaff)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ServiceRowCard(
+    srv: SalonService,
+    onToggleService: (SalonService, Boolean) -> Unit,
+    onDeleteService: (String) -> Unit,
+) {
+    GlowCard(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Default.Spa, contentDescription = null, tint = BlushPink, modifier = Modifier.size(16.dp))
+                    Text(srv.name, style = MaterialTheme.typography.titleSmall)
+                }
+                Text(
+                    text = "${srv.category} • ₹${srv.priceInr} • ${srv.durationMins} mins • ${srv.bookingCount} bookings",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = ForestGreen,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                if (srv.description.isNotBlank()) {
+                    Text(srv.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Switch(checked = srv.available, onCheckedChange = { onToggleService(srv, it) })
+                IconButton(onClick = { onDeleteService(srv.id) }) {
+                    Icon(Icons.Default.Delete, contentDescription = "Delete service", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -304,8 +367,51 @@ private fun ServicesAndStaffPane(
 }
 
 @Composable
+private fun StaffRowCard(
+    member: StaffMember,
+    onToggleStaff: (StaffMember, Boolean) -> Unit,
+) {
+    GlowCard(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.weight(1f),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(ForestGreenContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(member.name.take(1).uppercase(), style = MaterialTheme.typography.titleMedium, color = ForestGreen)
+                }
+                Column {
+                    Text(member.name, style = MaterialTheme.typography.titleSmall)
+                    Text("${member.role} • ${member.workingHours}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(member.specialization, style = MaterialTheme.typography.bodySmall, color = BlushPink)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(Icons.Default.Star, contentDescription = null, tint = ChampagneGold, modifier = Modifier.size(14.dp))
+                        Text("${member.rating} • ${member.appointmentsCompleted} completed", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
+            Switch(checked = member.active, onCheckedChange = { onToggleStaff(member, it) })
+        }
+    }
+}
+
+@Composable
 private fun IntegrationsAndProfilePane(
     parlour: ParlourProfile,
+    isWideScreen: Boolean,
     onUpdateSettings: (Map<String, Any>, String) -> Unit,
     onSignOut: () -> Unit,
 ) {
@@ -324,104 +430,128 @@ private fun IntegrationsAndProfilePane(
         }
     }
 
-    LazyColumn(
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-        contentPadding = PaddingValues(bottom = 84.dp),
-    ) {
-        // Integration Status Overview (Live vs Sandbox clearly distinguished)
-        item {
-            GlowCard(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Integration Status Dashboard", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        text = "Clearly distinguishes live cloud services from sandbox/demo external APIs.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    IntegrationStatusRow("Firebase Firestore & Google Auth", "Connected (Live)", StatusEmeraldBg, StatusEmerald)
-                    IntegrationStatusRow("Gemini AI Receptionist & Copywriter", "Connected (Live)", StatusEmeraldBg, StatusEmerald)
-                    IntegrationStatusRow("Google Maps Salon Directions", "Connected (Live)", StatusEmeraldBg, StatusEmerald)
-                    IntegrationStatusRow("WhatsApp Business Cloud API", if (parlour.whatsappMode == "LIVE") "Connected (Live)" else "Sandbox / Demo", StatusAmberBg, StatusAmber)
-                    IntegrationStatusRow("Missed-Call Telephony (${parlour.telephonyProvider})", if (parlour.telephonyMode == "LIVE") "Connected (Live)" else "Sandbox / Demo", StatusAmberBg, StatusAmber)
-                    IntegrationStatusRow("Google Business Review Link", if (parlour.googleReviewLink.isNotBlank()) "Configured" else "Pending", if (parlour.googleReviewLink.isNotBlank()) ForestGreenContainer else StatusAmberBg, if (parlour.googleReviewLink.isNotBlank()) ForestGreen else StatusAmber)
-                }
+    val statusCard: @Composable () -> Unit = {
+        GlowCard(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Integration Status Dashboard", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    text = "Clearly distinguishes live cloud services from sandbox/demo external APIs.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                IntegrationStatusRow("Firebase Firestore & Google Auth", "Connected (Live)", StatusEmeraldBg, StatusEmerald)
+                IntegrationStatusRow("Gemini AI Receptionist & Copywriter", "Connected (Live)", StatusEmeraldBg, StatusEmerald)
+                IntegrationStatusRow("Google Maps Salon Directions", "Connected (Live)", StatusEmeraldBg, StatusEmerald)
+                IntegrationStatusRow("WhatsApp Business Cloud API", if (parlour.whatsappMode == "LIVE") "Connected (Live)" else "Sandbox / Demo", StatusAmberBg, StatusAmber)
+                IntegrationStatusRow("Missed-Call Telephony (${parlour.telephonyProvider})", if (parlour.telephonyMode == "LIVE") "Connected (Live)" else "Sandbox / Demo", StatusAmberBg, StatusAmber)
+                IntegrationStatusRow("Google Business Review Link", if (parlour.googleReviewLink.isNotBlank()) "Configured" else "Pending", if (parlour.googleReviewLink.isNotBlank()) ForestGreenContainer else StatusAmberBg, if (parlour.googleReviewLink.isNotBlank()) ForestGreen else StatusAmber)
             }
         }
+    }
 
-        // Google Maps Salon Pin Card
-        item {
-            ParlourGoogleMapsCard(
-                parlourName = parlour.parlourName,
-                address = parlour.address,
-                city = parlour.city,
-                latitude = parlour.latitude,
-                longitude = parlour.longitude,
-            )
-        }
+    val mapsCard: @Composable () -> Unit = {
+        ParlourGoogleMapsCard(
+            parlourName = parlour.parlourName,
+            address = parlour.address,
+            city = parlour.city,
+            latitude = parlour.latitude,
+            longitude = parlour.longitude,
+        )
+    }
 
-        // Parlour & Webhook Configuration Form
-        item {
-            GlowCard(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Parlour Profile & Webhook Settings", style = MaterialTheme.typography.titleMedium)
-                    OutlinedTextField(value = parlourName, onValueChange = { parlourName = it }, label = { Text("Parlour Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = hours, onValueChange = { hours = it }, label = { Text("Operating Hours") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text("Parlour Address") }, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = waNumber, onValueChange = { waNumber = it }, label = { Text("WhatsApp Business Phone") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = webhookUrl, onValueChange = { webhookUrl = it }, label = { Text("WhatsApp Webhook Callback URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = reviewLink, onValueChange = { reviewLink = it }, label = { Text("Google Review Link") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+    val settingsCard: @Composable () -> Unit = {
+        GlowCard(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Parlour Profile & Webhook Settings", style = MaterialTheme.typography.titleMedium)
+                OutlinedTextField(value = parlourName, onValueChange = { parlourName = it }, label = { Text("Parlour Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = hours, onValueChange = { hours = it }, label = { Text("Operating Hours") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text("Parlour Address") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = waNumber, onValueChange = { waNumber = it }, label = { Text("WhatsApp Business Phone") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = webhookUrl, onValueChange = { webhookUrl = it }, label = { Text("WhatsApp Webhook Callback URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = reviewLink, onValueChange = { reviewLink = it }, label = { Text("Google Review Link") }, singleLine = true, modifier = Modifier.fillMaxWidth())
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(
-                            onClick = {
-                                logoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                            },
-                            shape = RoundedCornerShape(14.dp),
-                        ) {
-                            Icon(Icons.Default.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Update Logo")
-                        }
-                        Button(
-                            onClick = {
-                                onUpdateSettings(
-                                    mapOf(
-                                        "parlourName" to parlourName.trim().take(100),
-                                        "operatingHours" to hours.trim().take(120),
-                                        "address" to address.trim().take(240),
-                                        "whatsappBusinessNumber" to waNumber.trim().take(30),
-                                        "whatsappWebhookUrl" to webhookUrl.trim().take(300),
-                                        "googleReviewLink" to reviewLink.trim().take(300),
-                                    ),
-                                    "Saved parlour & integration settings!",
-                                )
-                            },
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = ForestGreen),
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Save Settings")
-                        }
-                    }
-
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
-                        onClick = onSignOut,
+                        onClick = {
+                            logoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        },
                         shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.dp, StatusRose),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("sign_out_button"),
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, tint = StatusRose)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Sign Out of ${parlour.ownerEmail}", color = StatusRose)
+                        Icon(Icons.Default.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Update Logo")
+                    }
+                    Button(
+                        onClick = {
+                            onUpdateSettings(
+                                mapOf(
+                                    "parlourName" to parlourName.trim().take(100),
+                                    "operatingHours" to hours.trim().take(120),
+                                    "address" to address.trim().take(240),
+                                    "whatsappBusinessNumber" to waNumber.trim().take(30),
+                                    "whatsappWebhookUrl" to webhookUrl.trim().take(300),
+                                    "googleReviewLink" to reviewLink.trim().take(300),
+                                ),
+                                "Saved parlour & integration settings!",
+                            )
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = ForestGreen),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Save Settings")
                     }
                 }
+
+                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+
+                OutlinedButton(
+                    onClick = onSignOut,
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, StatusRose),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("sign_out_button"),
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, tint = StatusRose)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Sign Out of ${parlour.ownerEmail}", color = StatusRose)
+                }
             }
+        }
+    }
+
+    if (isWideScreen) {
+        Row(
+            modifier = Modifier.fillMaxSize(),
+            horizontalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
+            LazyColumn(
+                modifier = Modifier.weight(0.46f),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                contentPadding = PaddingValues(bottom = 24.dp),
+            ) {
+                item { statusCard() }
+                item { mapsCard() }
+            }
+            LazyColumn(
+                modifier = Modifier.weight(0.54f),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                contentPadding = PaddingValues(bottom = 24.dp),
+            ) {
+                item { settingsCard() }
+            }
+        }
+    } else {
+        LazyColumn(
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            contentPadding = PaddingValues(bottom = 84.dp),
+        ) {
+            item { statusCard() }
+            item { mapsCard() }
+            item { settingsCard() }
         }
     }
 }

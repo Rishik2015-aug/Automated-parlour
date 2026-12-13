@@ -98,6 +98,8 @@ fun BookingsAndAiScreen(
     appointments: List<Appointment>,
     services: List<SalonService>,
     staff: List<StaffMember>,
+    isWideScreen: Boolean,
+    openNewBookingSignal: Int = 0,
     hasConflict: (dateIso: String, slot: String, staffName: String, ignoreId: String) -> Boolean,
     onSendChat: (String) -> Unit,
     onResetChat: () -> Unit,
@@ -113,49 +115,109 @@ fun BookingsAndAiScreen(
     var showManualBookingDialog by remember { mutableStateOf(false) }
     var rescheduleTarget by remember { mutableStateOf<Appointment?>(null) }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-    ) {
-        SingleChoiceSegmentedButtonRow(
+    LaunchedEffect(openNewBookingSignal) {
+        if (openNewBookingSignal > 0) {
+            showManualBookingDialog = true
+        }
+    }
+
+    if (isWideScreen) {
+        // Native Tablet Split-Screen: AI Receptionist (Left) + Live Schedule & Waitlist (Right)
+        Row(
             modifier = Modifier
-                .fillMaxWidth()
-                .testTag("bookings_segment_row"),
+                .fillMaxSize()
+                .padding(horizontal = 20.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(18.dp),
         ) {
-            listOf("AI Receptionist", "Schedule & Waitlist").forEachIndexed { idx, label ->
-                SegmentedButton(
-                    selected = selectedTab == idx,
-                    onClick = { selectedTab = idx },
-                    shape = SegmentedButtonDefaults.itemShape(index = idx, count = 2),
-                ) {
-                    Text(label, maxLines = 1)
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 1.dp,
+                border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier
+                    .weight(0.47f)
+                    .fillMaxSize(),
+            ) {
+                Box(modifier = Modifier.padding(14.dp)) {
+                    AiReceptionistPane(
+                        messages = chatMessages,
+                        isStreaming = isAiStreaming,
+                        aiError = aiError,
+                        humanHandover = humanHandoverActive,
+                        isExtractingBooking = isExtractingBooking,
+                        onSend = onSendChat,
+                        onReset = onResetChat,
+                        onToggleHandover = onToggleHandover,
+                        onExtractBooking = onExtractBooking,
+                    )
+                }
+            }
+
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 1.dp,
+                border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier
+                    .weight(0.53f)
+                    .fillMaxSize(),
+            ) {
+                Box(modifier = Modifier.padding(14.dp)) {
+                    ScheduleAndWaitlistPane(
+                        appointments = appointments,
+                        onNewBookingClick = { showManualBookingDialog = true },
+                        onUpdateStatus = onUpdateStatus,
+                        onRescheduleClick = { rescheduleTarget = it },
+                        onSendReminder = onSendReminder,
+                    )
                 }
             }
         }
+    } else {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+        ) {
+            SingleChoiceSegmentedButtonRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("bookings_segment_row"),
+            ) {
+                listOf("AI Receptionist", "Schedule & Waitlist").forEachIndexed { idx, label ->
+                    SegmentedButton(
+                        selected = selectedTab == idx,
+                        onClick = { selectedTab = idx },
+                        shape = SegmentedButtonDefaults.itemShape(index = idx, count = 2),
+                    ) {
+                        Text(label, maxLines = 1)
+                    }
+                }
+            }
 
-        Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(12.dp))
 
-        if (selectedTab == 0) {
-            AiReceptionistPane(
-                messages = chatMessages,
-                isStreaming = isAiStreaming,
-                aiError = aiError,
-                humanHandover = humanHandoverActive,
-                isExtractingBooking = isExtractingBooking,
-                onSend = onSendChat,
-                onReset = onResetChat,
-                onToggleHandover = onToggleHandover,
-                onExtractBooking = onExtractBooking,
-            )
-        } else {
-            ScheduleAndWaitlistPane(
-                appointments = appointments,
-                onNewBookingClick = { showManualBookingDialog = true },
-                onUpdateStatus = onUpdateStatus,
-                onRescheduleClick = { rescheduleTarget = it },
-                onSendReminder = onSendReminder,
-            )
+            if (selectedTab == 0) {
+                AiReceptionistPane(
+                    messages = chatMessages,
+                    isStreaming = isAiStreaming,
+                    aiError = aiError,
+                    humanHandover = humanHandoverActive,
+                    isExtractingBooking = isExtractingBooking,
+                    onSend = onSendChat,
+                    onReset = onResetChat,
+                    onToggleHandover = onToggleHandover,
+                    onExtractBooking = onExtractBooking,
+                )
+            } else {
+                ScheduleAndWaitlistPane(
+                    appointments = appointments,
+                    onNewBookingClick = { showManualBookingDialog = true },
+                    onUpdateStatus = onUpdateStatus,
+                    onRescheduleClick = { rescheduleTarget = it },
+                    onSendReminder = onSendReminder,
+                )
+            }
         }
     }
 

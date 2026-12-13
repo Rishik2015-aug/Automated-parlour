@@ -5,6 +5,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -17,14 +21,22 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.AutoMode
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.outlined.AutoMode
 import androidx.compose.material.icons.outlined.CalendarMonth
@@ -34,12 +46,19 @@ import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -47,6 +66,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -59,9 +79,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
@@ -87,6 +112,8 @@ import com.example.ui.theme.BlushPink
 import com.example.ui.theme.ForestGreen
 import com.example.ui.theme.ForestGreenContainer
 import com.example.ui.theme.GlowDeskTheme
+import com.example.ui.theme.StatusRose
+import com.example.ui.theme.WarmSand
 import com.example.ui.viewmodel.GlowDeskViewModel
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
@@ -117,14 +144,15 @@ class MainActivity : ComponentActivity() {
 
 private enum class GlowTab(
     val label: String,
+    val wideLabel: String,
     val selectedIcon: ImageVector,
     val unselectedIcon: ImageVector,
 ) {
-    OVERVIEW("Overview", Icons.Filled.Dashboard, Icons.Outlined.Dashboard),
-    BOOKINGS("AI & Book", Icons.Filled.CalendarMonth, Icons.Outlined.CalendarMonth),
-    AUTOMATE("Automate", Icons.Filled.AutoMode, Icons.Outlined.AutoMode),
-    GROWTH("CRM", Icons.Filled.Groups, Icons.Outlined.Groups),
-    STUDIO("Studio", Icons.Filled.Storefront, Icons.Outlined.Storefront),
+    OVERVIEW("Overview", "Salon Overview", Icons.Filled.Dashboard, Icons.Outlined.Dashboard),
+    BOOKINGS("AI & Book", "AI Desk & Bookings", Icons.Filled.CalendarMonth, Icons.Outlined.CalendarMonth),
+    AUTOMATE("Automate", "Automations", Icons.Filled.AutoMode, Icons.Outlined.AutoMode),
+    GROWTH("CRM", "CRM & Campaigns", Icons.Filled.Groups, Icons.Outlined.Groups),
+    STUDIO("Studio", "Studio & Maps", Icons.Filled.Storefront, Icons.Outlined.Storefront),
 }
 
 @Composable
@@ -270,224 +298,550 @@ private fun AuthenticatedGlowDeskShell(
             } else {
                 var activeTab by remember { mutableStateOf(GlowTab.OVERVIEW) }
                 var automationsSubTab by remember { mutableIntStateOf(0) }
+                var studioSubTab by remember { mutableIntStateOf(0) }
+                var newBookingSignal by remember { mutableIntStateOf(0) }
+                var showAccountSheet by remember { mutableStateOf(false) }
 
                 BackHandler(enabled = activeTab != GlowTab.OVERVIEW) {
                     activeTab = GlowTab.OVERVIEW
                 }
 
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                    val isWideScreen = maxWidth >= 720.dp
+                    val isExpandedTablet = maxWidth >= 900.dp
+                    val isWideScreen = maxWidth >= 680.dp
 
-                    val mainContent: @Composable (Modifier) -> Unit = { contentMod ->
-                        Box(
-                            modifier = contentMod.fillMaxSize(),
-                            contentAlignment = Alignment.TopCenter,
-                        ) {
-                            Box(modifier = Modifier.widthIn(max = 1120.dp).fillMaxSize()) {
-                                when (activeTab) {
-                                    GlowTab.OVERVIEW -> DashboardScreen(
-                                        parlour = parlour,
-                                        appointments = appointments,
-                                        customers = customers,
-                                        missedCalls = missedCalls,
-                                        services = services,
-                                        automations = automations,
-                                        isWideScreen = isWideScreen,
-                                        onOpenAiReceptionist = { activeTab = GlowTab.BOOKINGS },
-                                        onOpenMissedCalls = {
-                                            automationsSubTab = 1
-                                            activeTab = GlowTab.AUTOMATE
-                                        },
-                                        onOpenCustomers = { activeTab = GlowTab.GROWTH },
-                                        onOpenAutomations = {
-                                            automationsSubTab = 0
-                                            activeTab = GlowTab.AUTOMATE
-                                        },
-                                        onSimulateMissedCall = { viewModel.simulateMissedCall("+91 98207 55109") },
-                                        onSendBirthdayWish = { cust ->
-                                            viewModel.sendManualWhatsAppMessage(
-                                                cust.name,
-                                                cust.phone,
-                                                "Happy Birthday ${cust.name}! Enjoy 15% OFF any facial or spa treat this week at ${parlour.parlourName}. Code: BDAYGLOW.",
-                                            )
-                                        },
-                                    )
+                    val triggerNewBooking: () -> Unit = {
+                        activeTab = GlowTab.BOOKINGS
+                        newBookingSignal += 1
+                    }
 
-                                    GlowTab.BOOKINGS -> BookingsAndAiScreen(
-                                        chatMessages = chatMessages,
-                                        isAiStreaming = isAiStreaming,
-                                        aiError = aiError,
-                                        humanHandoverActive = humanHandoverActive,
-                                        extractedDraft = extractedDraft,
-                                        isExtractingBooking = isExtractingBooking,
-                                        appointments = appointments,
-                                        services = services,
-                                        staff = staff,
-                                        hasConflict = viewModel::hasSlotConflict,
-                                        onSendChat = viewModel::sendChatMessage,
-                                        onResetChat = viewModel::resetAiChat,
-                                        onToggleHandover = viewModel::toggleHumanHandover,
-                                        onExtractBooking = viewModel::extractBookingFromChat,
-                                        onDismissDraft = viewModel::clearExtractedDraft,
-                                        onConfirmBook = { name, phone, srv, stf, date, slot, source, notes ->
-                                            viewModel.bookAppointment(name, phone, srv, stf, date, slot, source, notes)
-                                        },
-                                        onUpdateStatus = viewModel::updateAppointmentStatus,
-                                        onReschedule = viewModel::rescheduleAppointment,
-                                        onSendReminder = viewModel::sendAppointmentReminder,
-                                    )
+                    val screenHost: @Composable (Modifier) -> Unit = { contentMod ->
+                        Box(modifier = contentMod.fillMaxSize()) {
+                            when (activeTab) {
+                                GlowTab.OVERVIEW -> DashboardScreen(
+                                    parlour = parlour,
+                                    appointments = appointments,
+                                    customers = customers,
+                                    missedCalls = missedCalls,
+                                    services = services,
+                                    automations = automations,
+                                    isWideScreen = isWideScreen,
+                                    onOpenAiReceptionist = { activeTab = GlowTab.BOOKINGS },
+                                    onOpenMissedCalls = {
+                                        automationsSubTab = 1
+                                        activeTab = GlowTab.AUTOMATE
+                                    },
+                                    onOpenCustomers = { activeTab = GlowTab.GROWTH },
+                                    onOpenAutomations = {
+                                        automationsSubTab = 0
+                                        activeTab = GlowTab.AUTOMATE
+                                    },
+                                    onSimulateMissedCall = { viewModel.simulateMissedCall("+91 98207 55109") },
+                                    onSendBirthdayWish = { cust ->
+                                        viewModel.sendManualWhatsAppMessage(
+                                            cust.name,
+                                            cust.phone,
+                                            "Happy Birthday ${cust.name}! Enjoy 15% OFF any facial or spa treat this week at ${parlour.parlourName}. Code: BDAYGLOW.",
+                                        )
+                                    },
+                                )
 
-                                    GlowTab.AUTOMATE -> AutomationsScreen(
-                                        automations = automations,
-                                        missedCalls = missedCalls,
-                                        messages = messages,
-                                        isGeneratingCopy = isGeneratingCopy,
-                                        initialSubTab = automationsSubTab,
-                                        onToggleAutomation = viewModel::toggleAutomation,
-                                        onSaveAutomationTemplate = viewModel::saveAutomationTemplate,
-                                        onImproveTemplateWithAi = { rule, onResult ->
-                                            viewModel.generateAiCopy(
-                                                "Rewrite and improve this beauty salon WhatsApp automation template for '${rule.title}' (trigger: ${rule.triggerCondition}). Keep placeholders like {{name}} intact. Current template: ${rule.messageTemplate}",
-                                                onResult,
-                                            )
-                                        },
-                                        onSimulateMissedCall = viewModel::simulateMissedCall,
-                                        onTriggerMissedCallFollowUp = viewModel::triggerMissedCallFollowUp,
-                                        onMarkMissedCallStatus = viewModel::markMissedCallStatus,
-                                        onSendManualWhatsApp = viewModel::sendManualWhatsAppMessage,
-                                    )
+                                GlowTab.BOOKINGS -> BookingsAndAiScreen(
+                                    chatMessages = chatMessages,
+                                    isAiStreaming = isAiStreaming,
+                                    aiError = aiError,
+                                    humanHandoverActive = humanHandoverActive,
+                                    extractedDraft = extractedDraft,
+                                    isExtractingBooking = isExtractingBooking,
+                                    appointments = appointments,
+                                    services = services,
+                                    staff = staff,
+                                    isWideScreen = isWideScreen,
+                                    openNewBookingSignal = newBookingSignal,
+                                    hasConflict = viewModel::hasSlotConflict,
+                                    onSendChat = viewModel::sendChatMessage,
+                                    onResetChat = viewModel::resetAiChat,
+                                    onToggleHandover = viewModel::toggleHumanHandover,
+                                    onExtractBooking = viewModel::extractBookingFromChat,
+                                    onDismissDraft = viewModel::clearExtractedDraft,
+                                    onConfirmBook = { name, phone, srv, stf, date, slot, source, notes ->
+                                        viewModel.bookAppointment(name, phone, srv, stf, date, slot, source, notes)
+                                    },
+                                    onUpdateStatus = viewModel::updateAppointmentStatus,
+                                    onReschedule = viewModel::rescheduleAppointment,
+                                    onSendReminder = viewModel::sendAppointmentReminder,
+                                )
 
-                                    GlowTab.GROWTH -> CrmAndGrowthScreen(
-                                        parlour = parlour,
-                                        customers = customers,
-                                        appointments = appointments,
-                                        staff = staff,
-                                        campaigns = campaigns,
-                                        reviews = reviews,
-                                        isGeneratingCopy = isGeneratingCopy,
-                                        onAddCustomer = viewModel::addCustomer,
-                                        onUpdateCustomer = viewModel::updateCustomer,
-                                        onCreateCampaign = viewModel::createAndLaunchCampaign,
-                                        onGenerateAiCopy = viewModel::generateAiCopy,
-                                        onAddReview = viewModel::addReview,
-                                        onDraftReviewReply = viewModel::draftAiReviewReply,
-                                        onResolveReview = viewModel::resolveReviewFollowUp,
-                                        onSendWinBackMessage = { cust, body ->
-                                            viewModel.sendManualWhatsAppMessage(cust.name, cust.phone, body)
-                                        },
-                                    )
+                                GlowTab.AUTOMATE -> AutomationsScreen(
+                                    automations = automations,
+                                    missedCalls = missedCalls,
+                                    messages = messages,
+                                    isGeneratingCopy = isGeneratingCopy,
+                                    isWideScreen = isWideScreen,
+                                    initialSubTab = automationsSubTab,
+                                    onToggleAutomation = viewModel::toggleAutomation,
+                                    onSaveAutomationTemplate = viewModel::saveAutomationTemplate,
+                                    onImproveTemplateWithAi = { rule, onResult ->
+                                        viewModel.generateAiCopy(
+                                            "Rewrite and improve this beauty salon WhatsApp automation template for '${rule.title}' (trigger: ${rule.triggerCondition}). Keep placeholders like {{name}} intact. Current template: ${rule.messageTemplate}",
+                                            onResult,
+                                        )
+                                    },
+                                    onSimulateMissedCall = viewModel::simulateMissedCall,
+                                    onTriggerMissedCallFollowUp = viewModel::triggerMissedCallFollowUp,
+                                    onMarkMissedCallStatus = viewModel::markMissedCallStatus,
+                                    onSendManualWhatsApp = viewModel::sendManualWhatsAppMessage,
+                                )
 
-                                    GlowTab.STUDIO -> StudioAndAdminScreen(
-                                        parlour = parlour,
-                                        services = services,
-                                        staff = staff,
-                                        isPlatformAdmin = viewModel.isPlatformAdmin,
-                                        adminParlours = adminParlours,
-                                        onAddService = viewModel::addService,
-                                        onToggleService = viewModel::toggleServiceAvailability,
-                                        onDeleteService = viewModel::deleteService,
-                                        onAddStaff = viewModel::addStaff,
-                                        onToggleStaff = viewModel::toggleStaffActive,
-                                        onUpdateParlourSettings = viewModel::updateParlourConfig,
-                                        onAdminUpdateParlour = viewModel::updateParlourSubscriptionAdmin,
-                                        onSignOut = performSignOut,
-                                    )
-                                }
+                                GlowTab.GROWTH -> CrmAndGrowthScreen(
+                                    parlour = parlour,
+                                    customers = customers,
+                                    appointments = appointments,
+                                    staff = staff,
+                                    campaigns = campaigns,
+                                    reviews = reviews,
+                                    isGeneratingCopy = isGeneratingCopy,
+                                    isWideScreen = isWideScreen,
+                                    onAddCustomer = viewModel::addCustomer,
+                                    onUpdateCustomer = viewModel::updateCustomer,
+                                    onCreateCampaign = viewModel::createAndLaunchCampaign,
+                                    onGenerateAiCopy = viewModel::generateAiCopy,
+                                    onAddReview = viewModel::addReview,
+                                    onDraftReviewReply = viewModel::draftAiReviewReply,
+                                    onResolveReview = viewModel::resolveReviewFollowUp,
+                                    onSendWinBackMessage = { cust, body ->
+                                        viewModel.sendManualWhatsAppMessage(cust.name, cust.phone, body)
+                                    },
+                                )
+
+                                GlowTab.STUDIO -> StudioAndAdminScreen(
+                                    parlour = parlour,
+                                    services = services,
+                                    staff = staff,
+                                    isPlatformAdmin = viewModel.isPlatformAdmin,
+                                    adminParlours = adminParlours,
+                                    isWideScreen = isWideScreen,
+                                    initialSubTab = studioSubTab,
+                                    onAddService = viewModel::addService,
+                                    onToggleService = viewModel::toggleServiceAvailability,
+                                    onDeleteService = viewModel::deleteService,
+                                    onAddStaff = viewModel::addStaff,
+                                    onToggleStaff = viewModel::toggleStaffActive,
+                                    onUpdateParlourSettings = viewModel::updateParlourConfig,
+                                    onAdminUpdateParlour = viewModel::updateParlourSubscriptionAdmin,
+                                    onSignOut = performSignOut,
+                                )
                             }
                         }
                     }
 
-                    Scaffold(
-                        snackbarHost = { SnackbarHost(snackbarHostState) },
-                        topBar = {
-                            TopAppBar(
-                                title = {
-                                    Column {
-                                        Text(
-                                            text = when (activeTab) {
-                                                GlowTab.OVERVIEW -> "GlowDesk"
-                                                GlowTab.BOOKINGS -> "AI Receptionist & Bookings"
-                                                GlowTab.AUTOMATE -> "Automation Control Centre"
-                                                GlowTab.GROWTH -> "CRM, Campaigns & Reviews"
-                                                GlowTab.STUDIO -> "Studio, Maps & SaaS Admin"
-                                            },
-                                            style = MaterialTheme.typography.headlineSmall,
+                    if (isExpandedTablet) {
+                        // Native Android Expanded Tablet Shell: Permanent Material 3 Navigation Sidebar + Full-Bleed Multi-Pane Workspace
+                        Row(modifier = Modifier.fillMaxSize()) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.surface,
+                                tonalElevation = 2.dp,
+                                modifier = Modifier
+                                    .width(244.dp)
+                                    .fillMaxHeight(),
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .statusBarsPadding()
+                                        .navigationBarsPadding()
+                                        .padding(horizontal = 14.dp, vertical = 16.dp),
+                                    verticalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        // App Brand Lockup
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        ) {
+                                            Image(
+                                                painter = painterResource(id = R.drawable.ic_glowdesk_emblem_clean),
+                                                contentDescription = "GlowDesk emblem",
+                                                modifier = Modifier
+                                                    .size(36.dp)
+                                                    .clip(RoundedCornerShape(10.dp)),
+                                            )
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text("GlowDesk", style = MaterialTheme.typography.titleLarge, color = ForestGreen)
+                                                Text(
+                                                    text = parlour.parlourName,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                        }
+
+                                        // Native Tablet Primary Action FAB
+                                        ExtendedFloatingActionButton(
+                                            onClick = triggerNewBooking,
+                                            containerColor = ForestGreen,
+                                            contentColor = Color.White,
+                                            shape = RoundedCornerShape(16.dp),
+                                            icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                                            text = { Text("New Booking", style = MaterialTheme.typography.labelLarge) },
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("tablet_new_booking_fab"),
                                         )
+
+                                        Spacer(Modifier.height(2.dp))
+
+                                        // M3 Drawer Destinations
+                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            GlowTab.entries.forEach { tab ->
+                                                val selected = activeTab == tab
+                                                NavigationDrawerItem(
+                                                    selected = selected,
+                                                    onClick = { activeTab = tab },
+                                                    icon = {
+                                                        Icon(
+                                                            imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                                            contentDescription = tab.wideLabel,
+                                                        )
+                                                    },
+                                                    label = {
+                                                        Text(
+                                                            text = tab.wideLabel,
+                                                            style = MaterialTheme.typography.labelLarge,
+                                                            maxLines = 1,
+                                                        )
+                                                    },
+                                                    colors = NavigationDrawerItemDefaults.colors(
+                                                        selectedContainerColor = ForestGreenContainer,
+                                                        selectedIconColor = ForestGreen,
+                                                        selectedTextColor = ForestGreen,
+                                                    ),
+                                                    shape = RoundedCornerShape(14.dp),
+                                                    modifier = Modifier.testTag("rail_tab_${tab.name.lowercase()}"),
+                                                )
+                                            }
+                                        }
                                     }
-                                },
-                                actions = {
-                                    StatusPill(
-                                        text = parlour.subscriptionPlan,
-                                        backgroundColor = if (parlour.accountStatus == "ACTIVE") ForestGreenContainer else BlushContainer,
-                                        contentColor = if (parlour.accountStatus == "ACTIVE") ForestGreen else BlushPink,
-                                        modifier = Modifier.padding(end = 14.dp),
+
+                                    // Clickable Account Card at bottom of sidebar (opens Account Sheet, never redirects to Home)
+                                    Surface(
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = WarmSand.copy(alpha = 0.65f),
+                                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { showAccountSheet = true }
+                                            .testTag("account_profile_button"),
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(38.dp)
+                                                    .clip(CircleShape)
+                                                    .background(ForestGreen),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Text(
+                                                    text = parlour.ownerName.ifBlank { userEmail }.take(1).uppercase(),
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    color = Color.White,
+                                                )
+                                            }
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = parlour.ownerName.ifBlank { "Salon Owner" },
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                                Text(
+                                                    text = userEmail,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                            StatusPill(
+                                                text = parlour.subscriptionPlan,
+                                                backgroundColor = BlushContainer,
+                                                contentColor = BlushPink,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            VerticalDivider(thickness = 0.8.dp, color = MaterialTheme.colorScheme.outlineVariant)
+
+                            Scaffold(
+                                modifier = Modifier.weight(1f),
+                                snackbarHost = { SnackbarHost(snackbarHostState) },
+                                topBar = {
+                                    TopAppBar(
+                                        title = {
+                                            Text(
+                                                text = activeTab.wideLabel,
+                                                style = MaterialTheme.typography.headlineSmall,
+                                            )
+                                        },
+                                        actions = {
+                                            StatusPill(
+                                                text = if (parlour.whatsappMode == "LIVE") "WhatsApp Live" else "Sandbox Mode",
+                                                backgroundColor = if (parlour.accountStatus == "ACTIVE") ForestGreenContainer else BlushContainer,
+                                                contentColor = if (parlour.accountStatus == "ACTIVE") ForestGreen else BlushPink,
+                                                modifier = Modifier.padding(end = 16.dp),
+                                            )
+                                        },
+                                        colors = TopAppBarDefaults.topAppBarColors(
+                                            containerColor = MaterialTheme.colorScheme.background,
+                                        ),
                                     )
                                 },
-                                colors = TopAppBarDefaults.topAppBarColors(
-                                    containerColor = MaterialTheme.colorScheme.background,
-                                ),
-                            )
-                        },
-                        bottomBar = {
-                            if (!isWideScreen) {
-                                NavigationBar(
-                                    containerColor = MaterialTheme.colorScheme.surface,
-                                    windowInsets = WindowInsets.navigationBars,
-                                ) {
-                                    GlowTab.entries.forEach { tab ->
-                                        val selected = activeTab == tab
-                                        NavigationBarItem(
-                                            selected = selected,
-                                            onClick = { activeTab = tab },
-                                            icon = {
-                                                Icon(
-                                                    imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                                    contentDescription = tab.label,
-                                                    modifier = Modifier.size(22.dp),
-                                                )
-                                            },
-                                            label = { Text(tab.label, maxLines = 1, style = MaterialTheme.typography.labelSmall) },
-                                            modifier = Modifier.testTag("nav_tab_${tab.name.lowercase()}"),
+                            ) { innerPadding ->
+                                screenHost(Modifier.padding(innerPadding))
+                            }
+                        }
+                    } else {
+                        // Medium Tablet (NavigationRail) & Phone (NavigationBar) Shell
+                        Scaffold(
+                            snackbarHost = { SnackbarHost(snackbarHostState) },
+                            topBar = {
+                                TopAppBar(
+                                    title = {
+                                        Text(
+                                            text = if (activeTab == GlowTab.OVERVIEW) parlour.parlourName else activeTab.wideLabel,
+                                            style = MaterialTheme.typography.titleLarge,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
+                                    },
+                                    actions = {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = ForestGreenContainer,
+                                            modifier = Modifier
+                                                .padding(end = 12.dp)
+                                                .size(40.dp)
+                                                .clickable { showAccountSheet = true }
+                                                .testTag("account_profile_button"),
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Text(
+                                                    text = parlour.ownerName.ifBlank { userEmail }.take(1).uppercase(),
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    color = ForestGreen,
+                                                    fontWeight = FontWeight.Bold,
+                                                )
+                                            }
+                                        }
+                                    },
+                                    colors = TopAppBarDefaults.topAppBarColors(
+                                        containerColor = MaterialTheme.colorScheme.background,
+                                    ),
+                                )
+                            },
+                            bottomBar = {
+                                if (!isWideScreen) {
+                                    NavigationBar(
+                                        containerColor = MaterialTheme.colorScheme.surface,
+                                        windowInsets = WindowInsets.navigationBars,
+                                    ) {
+                                        GlowTab.entries.forEach { tab ->
+                                            val selected = activeTab == tab
+                                            NavigationBarItem(
+                                                selected = selected,
+                                                onClick = { activeTab = tab },
+                                                icon = {
+                                                    Icon(
+                                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                                        contentDescription = tab.label,
+                                                        modifier = Modifier.size(22.dp),
+                                                    )
+                                                },
+                                                label = { Text(tab.label, maxLines = 1, style = MaterialTheme.typography.labelSmall) },
+                                                modifier = Modifier.testTag("nav_tab_${tab.name.lowercase()}"),
+                                            )
+                                        }
                                     }
                                 }
+                            },
+                        ) { innerPadding ->
+                            if (isWideScreen) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(innerPadding),
+                                ) {
+                                    NavigationRail(
+                                        containerColor = MaterialTheme.colorScheme.surface,
+                                        header = {
+                                            FloatingActionButton(
+                                                onClick = triggerNewBooking,
+                                                containerColor = ForestGreen,
+                                                contentColor = Color.White,
+                                                shape = RoundedCornerShape(16.dp),
+                                                modifier = Modifier.padding(top = 8.dp, bottom = 12.dp),
+                                            ) {
+                                                Icon(Icons.Default.Add, contentDescription = "New Booking")
+                                            }
+                                        },
+                                        modifier = Modifier.fillMaxHeight(),
+                                    ) {
+                                        GlowTab.entries.forEach { tab ->
+                                            val selected = activeTab == tab
+                                            NavigationRailItem(
+                                                selected = selected,
+                                                onClick = { activeTab = tab },
+                                                icon = {
+                                                    Icon(
+                                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                                        contentDescription = tab.label,
+                                                    )
+                                                },
+                                                label = { Text(tab.label) },
+                                                modifier = Modifier.testTag("rail_tab_${tab.name.lowercase()}"),
+                                            )
+                                        }
+                                    }
+                                    VerticalDivider(thickness = 0.8.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                                    screenHost(Modifier.weight(1f))
+                                }
+                            } else {
+                                screenHost(Modifier.padding(innerPadding))
                             }
-                        },
-                    ) { innerPadding ->
-                        if (isWideScreen) {
-                            Row(
+                        }
+                    }
+
+                    // Native Material 3 Account & Workspace Bottom Sheet
+                    if (showAccountSheet) {
+                        ModalBottomSheet(
+                            onDismissRequest = { showAccountSheet = false },
+                            containerColor = MaterialTheme.colorScheme.surface,
+                        ) {
+                            Column(
                                 modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(innerPadding),
+                                    .fillMaxWidth()
+                                    .navigationBarsPadding()
+                                    .padding(horizontal = 24.dp, vertical = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                NavigationRail(
-                                    containerColor = MaterialTheme.colorScheme.surface,
-                                    modifier = Modifier.fillMaxHeight(),
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(14.dp),
                                 ) {
-                                    Spacer(Modifier.height(12.dp))
-                                    GlowTab.entries.forEach { tab ->
-                                        val selected = activeTab == tab
-                                        NavigationRailItem(
-                                            selected = selected,
-                                            onClick = { activeTab = tab },
-                                            icon = {
-                                                Icon(
-                                                    imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                                    contentDescription = tab.label,
-                                                )
-                                            },
-                                            label = { Text(tab.label) },
-                                            modifier = Modifier.testTag("rail_tab_${tab.name.lowercase()}"),
+                                    Box(
+                                        modifier = Modifier
+                                            .size(52.dp)
+                                            .clip(CircleShape)
+                                            .background(ForestGreen),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = parlour.ownerName.ifBlank { userEmail }.take(1).uppercase(),
+                                            style = MaterialTheme.typography.headlineSmall,
+                                            color = Color.White,
                                         )
                                     }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(parlour.ownerName.ifBlank { "Salon Owner" }, style = MaterialTheme.typography.titleLarge)
+                                        Text(userEmail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("${parlour.parlourName} • ${parlour.city}", style = MaterialTheme.typography.labelMedium, color = ForestGreen)
+                                    }
+                                    StatusPill(parlour.subscriptionPlan, BlushContainer, BlushPink)
                                 }
-                                mainContent(Modifier.weight(1f))
+
+                                HorizontalDivider()
+
+                                AccountSheetActionRow(
+                                    icon = Icons.Default.Storefront,
+                                    title = "Studio Services & Staff",
+                                    subtitle = "Manage prices, beauticians & working hours",
+                                    onClick = {
+                                        showAccountSheet = false
+                                        studioSubTab = 0
+                                        activeTab = GlowTab.STUDIO
+                                    },
+                                )
+                                AccountSheetActionRow(
+                                    icon = Icons.Default.Map,
+                                    title = "Parlour Profile, WhatsApp & Google Maps",
+                                    subtitle = "Edit address, webhook URL, logo & review link",
+                                    onClick = {
+                                        showAccountSheet = false
+                                        studioSubTab = 1
+                                        activeTab = GlowTab.STUDIO
+                                    },
+                                )
+                                AccountSheetActionRow(
+                                    icon = Icons.Default.AdminPanelSettings,
+                                    title = "Subscription & SaaS Admin Console",
+                                    subtitle = "View plan status & multi-tenant parlour metrics",
+                                    onClick = {
+                                        showAccountSheet = false
+                                        studioSubTab = 2
+                                        activeTab = GlowTab.STUDIO
+                                    },
+                                )
+
+                                HorizontalDivider()
+
+                                OutlinedButton(
+                                    onClick = {
+                                        showAccountSheet = false
+                                        performSignOut()
+                                    },
+                                    shape = RoundedCornerShape(14.dp),
+                                    border = BorderStroke(1.dp, StatusRose),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp),
+                                ) {
+                                    Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, tint = StatusRose)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("Sign Out", color = StatusRose)
+                                }
+
+                                Spacer(Modifier.height(12.dp))
                             }
-                        } else {
-                            mainContent(Modifier.padding(innerPadding))
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AccountSheetActionRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = WarmSand.copy(alpha = 0.55f),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(icon, contentDescription = null, tint = ForestGreen, modifier = Modifier.size(22.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleSmall)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
