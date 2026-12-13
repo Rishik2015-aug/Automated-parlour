@@ -53,8 +53,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.data.Appointment
 import com.example.data.AutomationRule
+import com.example.data.Customer
 import com.example.data.MissedCallLog
+import com.example.data.ParlourProfile
 import com.example.data.WhatsAppMessage
 import com.example.ui.components.GlowCard
 import com.example.ui.components.StatusPill
@@ -72,12 +75,18 @@ import com.example.ui.theme.WarmSand
 
 @Composable
 fun AutomationsScreen(
+    parlour: ParlourProfile,
+    appointments: List<Appointment>,
+    customers: List<Customer>,
     automations: List<AutomationRule>,
     missedCalls: List<MissedCallLog>,
     messages: List<WhatsAppMessage>,
+    hinglishMode: Boolean,
     isGeneratingCopy: Boolean,
     isWideScreen: Boolean,
     initialSubTab: Int = 0,
+    initialPillar: Int = 0,
+    onToggleHinglish: () -> Unit,
     onToggleAutomation: (AutomationRule, Boolean) -> Unit,
     onSaveAutomationTemplate: (AutomationRule, String, String) -> Unit,
     onImproveTemplateWithAi: (AutomationRule, (String) -> Unit) -> Unit,
@@ -85,126 +94,167 @@ fun AutomationsScreen(
     onTriggerMissedCallFollowUp: (MissedCallLog) -> Unit,
     onMarkMissedCallStatus: (MissedCallLog, String) -> Unit,
     onSendManualWhatsApp: (String, String, String) -> Unit,
+    onBookMissedCallCombo: (MissedCallLog?, String, String, String, Boolean, String, String) -> Unit,
+    onUpdateAppointmentStatus: (Appointment, String) -> Unit,
+    onRescheduleAppointment: (Appointment, String, String) -> Unit,
+    onPromoteWaitlist: (String, String, String?, String, Long, String, String) -> Unit,
+    onBookRepeatOrWinBack: (Customer, String, String, Boolean, Long) -> Unit,
+    onLaunchFestivalOffer: (String, String, String, String) -> Unit,
+    onSendBirthdayWish: (Customer, String) -> Unit,
+    onSendStarReview: (String, String, String, Int) -> Unit,
 ) {
     var selectedSubTab by remember(initialSubTab, isWideScreen) {
-        mutableIntStateOf(if (isWideScreen && initialSubTab >= 1) 1 else initialSubTab)
+        mutableIntStateOf(initialSubTab.coerceIn(0, if (isWideScreen) 2 else 3))
     }
     var editingRule by remember { mutableStateOf<AutomationRule?>(null) }
     var showSimulateCallDialog by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = if (isWideScreen) 20.dp else 16.dp, vertical = 12.dp),
+            .fillMaxSize(),
     ) {
-        if (isWideScreen) {
-            SingleChoiceSegmentedButtonRow(
-                modifier = Modifier
-                    .fillMaxWidth(0.55f)
-                    .testTag("automations_segment_row"),
-            ) {
-                listOf(
-                    "Control Centre (${automations.count { it.enabled }}/${automations.size})",
-                    "Missed Calls & WhatsApp Live",
-                ).forEachIndexed { idx, label ->
-                    SegmentedButton(
-                        selected = selectedSubTab == idx,
-                        onClick = { selectedSubTab = idx },
-                        shape = SegmentedButtonDefaults.itemShape(index = idx, count = 2),
-                    ) {
-                        Text(label, maxLines = 1, style = MaterialTheme.typography.labelLarge)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = if (isWideScreen) 20.dp else 14.dp, vertical = 10.dp),
+        ) {
+            if (isWideScreen) {
+                SingleChoiceSegmentedButtonRow(
+                    modifier = Modifier
+                        .fillMaxWidth(0.68f)
+                        .testTag("automations_segment_row"),
+                ) {
+                    listOf(
+                        if (hinglishMode) "4-Step Autopilot" else "4-Pillar Autopilot",
+                        "9 Rules (${automations.count { it.enabled }} ON)",
+                        "Missed Calls & WhatsApp",
+                    ).forEachIndexed { idx, label ->
+                        SegmentedButton(
+                            selected = selectedSubTab == idx,
+                            onClick = { selectedSubTab = idx },
+                            shape = SegmentedButtonDefaults.itemShape(index = idx, count = 3),
+                        ) {
+                            Text(label, maxLines = 1, style = MaterialTheme.typography.labelLarge)
+                        }
                     }
                 }
-            }
-        } else {
-            SingleChoiceSegmentedButtonRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("automations_segment_row"),
-            ) {
-                listOf("Control Centre (${automations.count { it.enabled }})", "Missed Calls", "WhatsApp Log").forEachIndexed { idx, label ->
-                    SegmentedButton(
-                        selected = selectedSubTab == idx,
-                        onClick = { selectedSubTab = idx },
-                        shape = SegmentedButtonDefaults.itemShape(index = idx, count = 3),
-                    ) {
-                        Text(label, maxLines = 1, style = MaterialTheme.typography.labelMedium)
+            } else {
+                SingleChoiceSegmentedButtonRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("automations_segment_row"),
+                ) {
+                    listOf("Autopilot", "Rules", "Calls", "Inbox").forEachIndexed { idx, label ->
+                        SegmentedButton(
+                            selected = selectedSubTab == idx,
+                            onClick = { selectedSubTab = idx },
+                            shape = SegmentedButtonDefaults.itemShape(index = idx, count = 4),
+                        ) {
+                            Text(label, maxLines = 1, style = MaterialTheme.typography.labelSmall)
+                        }
                     }
                 }
             }
         }
 
-        Spacer(Modifier.height(14.dp))
-
-        if (isWideScreen) {
-            if (selectedSubTab == 0) {
-                AutomationControlCentreList(
-                    automations = automations,
-                    isWideScreen = true,
-                    onToggle = onToggleAutomation,
-                    onConfigure = { editingRule = it },
-                )
-            } else {
-                Row(
-                    modifier = Modifier.fillMaxSize(),
-                    horizontalArrangement = Arrangement.spacedBy(18.dp),
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(22.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        tonalElevation = 1.dp,
-                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant),
-                        modifier = Modifier
-                            .weight(0.5f)
-                            .fillMaxSize(),
-                    ) {
-                        Box(modifier = Modifier.padding(14.dp)) {
-                            MissedCallManagementPane(
-                                missedCalls = missedCalls,
-                                onOpenSimulate = { showSimulateCallDialog = true },
-                                onTriggerFollowUp = onTriggerMissedCallFollowUp,
-                                onMarkStatus = onMarkMissedCallStatus,
-                            )
+        if (selectedSubTab == 0) {
+            ParlourAutopilotHub(
+                parlour = parlour,
+                appointments = appointments,
+                customers = customers,
+                missedCalls = missedCalls,
+                hinglishMode = hinglishMode,
+                isWideScreen = isWideScreen,
+                initialPillar = initialPillar,
+                onToggleHinglish = onToggleHinglish,
+                onSimulateMissedCall = onSimulateMissedCall,
+                onBookMissedCallCombo = onBookMissedCallCombo,
+                onUpdateAppointmentStatus = onUpdateAppointmentStatus,
+                onRescheduleAppointment = onRescheduleAppointment,
+                onPromoteWaitlist = onPromoteWaitlist,
+                onBookRepeatOrWinBack = onBookRepeatOrWinBack,
+                onLaunchFestivalOffer = onLaunchFestivalOffer,
+                onSendBirthdayWish = onSendBirthdayWish,
+                onSendStarReview = onSendStarReview,
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(horizontal = if (isWideScreen) 20.dp else 16.dp),
+            ) {
+                if (isWideScreen) {
+                    if (selectedSubTab == 1) {
+                        AutomationControlCentreList(
+                            automations = automations,
+                            isWideScreen = true,
+                            onToggle = onToggleAutomation,
+                            onConfigure = { editingRule = it },
+                        )
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxSize(),
+                            horizontalArrangement = Arrangement.spacedBy(18.dp),
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(22.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                tonalElevation = 1.dp,
+                                border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant),
+                                modifier = Modifier
+                                    .weight(0.5f)
+                                    .fillMaxSize(),
+                            ) {
+                                Box(modifier = Modifier.padding(14.dp)) {
+                                    MissedCallManagementPane(
+                                        missedCalls = missedCalls,
+                                        onOpenSimulate = { showSimulateCallDialog = true },
+                                        onTriggerFollowUp = onTriggerMissedCallFollowUp,
+                                        onMarkStatus = onMarkMissedCallStatus,
+                                    )
+                                }
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(22.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                tonalElevation = 1.dp,
+                                border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant),
+                                modifier = Modifier
+                                    .weight(0.5f)
+                                    .fillMaxSize(),
+                            ) {
+                                Box(modifier = Modifier.padding(14.dp)) {
+                                    WhatsAppHistoryPane(
+                                        messages = messages,
+                                        onSendManual = onSendManualWhatsApp,
+                                    )
+                                }
+                            }
                         }
                     }
-                    Surface(
-                        shape = RoundedCornerShape(22.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        tonalElevation = 1.dp,
-                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant),
-                        modifier = Modifier
-                            .weight(0.5f)
-                            .fillMaxSize(),
-                    ) {
-                        Box(modifier = Modifier.padding(14.dp)) {
-                            WhatsAppHistoryPane(
-                                messages = messages,
-                                onSendManual = onSendManualWhatsApp,
-                            )
-                        }
+                } else {
+                    when (selectedSubTab) {
+                        1 -> AutomationControlCentreList(
+                            automations = automations,
+                            isWideScreen = false,
+                            onToggle = onToggleAutomation,
+                            onConfigure = { editingRule = it },
+                        )
+
+                        2 -> MissedCallManagementPane(
+                            missedCalls = missedCalls,
+                            onOpenSimulate = { showSimulateCallDialog = true },
+                            onTriggerFollowUp = onTriggerMissedCallFollowUp,
+                            onMarkStatus = onMarkMissedCallStatus,
+                        )
+
+                        else -> WhatsAppHistoryPane(
+                            messages = messages,
+                            onSendManual = onSendManualWhatsApp,
+                        )
                     }
                 }
-            }
-        } else {
-            when (selectedSubTab) {
-                0 -> AutomationControlCentreList(
-                    automations = automations,
-                    isWideScreen = false,
-                    onToggle = onToggleAutomation,
-                    onConfigure = { editingRule = it },
-                )
-
-                1 -> MissedCallManagementPane(
-                    missedCalls = missedCalls,
-                    onOpenSimulate = { showSimulateCallDialog = true },
-                    onTriggerFollowUp = onTriggerMissedCallFollowUp,
-                    onMarkStatus = onMarkMissedCallStatus,
-                )
-
-                2 -> WhatsAppHistoryPane(
-                    messages = messages,
-                    onSendManual = onSendManualWhatsApp,
-                )
             }
         }
     }

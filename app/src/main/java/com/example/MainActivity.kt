@@ -150,7 +150,7 @@ private enum class GlowTab(
 ) {
     OVERVIEW("Overview", "Salon Overview", Icons.Filled.Dashboard, Icons.Outlined.Dashboard),
     BOOKINGS("AI & Book", "AI Desk & Bookings", Icons.Filled.CalendarMonth, Icons.Outlined.CalendarMonth),
-    AUTOMATE("Automate", "Automations", Icons.Filled.AutoMode, Icons.Outlined.AutoMode),
+    AUTOMATE("Autopilot", "4-Step Autopilot", Icons.Filled.AutoMode, Icons.Outlined.AutoMode),
     GROWTH("CRM", "CRM & Campaigns", Icons.Filled.Groups, Icons.Outlined.Groups),
     STUDIO("Studio", "Studio & Maps", Icons.Filled.Storefront, Icons.Outlined.Storefront),
 }
@@ -242,6 +242,7 @@ private fun AuthenticatedGlowDeskShell(
     val extractedDraft by viewModel.extractedDraft.collectAsStateWithLifecycle()
     val isExtractingBooking by viewModel.isExtractingBooking.collectAsStateWithLifecycle()
     val isGeneratingCopy by viewModel.isGeneratingCopy.collectAsStateWithLifecycle()
+    val hinglishMode by viewModel.hinglishMode.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(statusBanner) {
@@ -298,6 +299,7 @@ private fun AuthenticatedGlowDeskShell(
             } else {
                 var activeTab by remember { mutableStateOf(GlowTab.OVERVIEW) }
                 var automationsSubTab by remember { mutableIntStateOf(0) }
+                var autopilotPillar by remember { mutableIntStateOf(0) }
                 var studioSubTab by remember { mutableIntStateOf(0) }
                 var newBookingSignal by remember { mutableIntStateOf(0) }
                 var showAccountSheet by remember { mutableStateOf(false) }
@@ -325,15 +327,22 @@ private fun AuthenticatedGlowDeskShell(
                                     missedCalls = missedCalls,
                                     services = services,
                                     automations = automations,
+                                    hinglishMode = hinglishMode,
                                     isWideScreen = isWideScreen,
+                                    onOpenAutopilotPillar = { pillarIdx ->
+                                        autopilotPillar = pillarIdx
+                                        automationsSubTab = 0
+                                        activeTab = GlowTab.AUTOMATE
+                                    },
                                     onOpenAiReceptionist = { activeTab = GlowTab.BOOKINGS },
                                     onOpenMissedCalls = {
-                                        automationsSubTab = 1
+                                        autopilotPillar = 0
+                                        automationsSubTab = 0
                                         activeTab = GlowTab.AUTOMATE
                                     },
                                     onOpenCustomers = { activeTab = GlowTab.GROWTH },
                                     onOpenAutomations = {
-                                        automationsSubTab = 0
+                                        automationsSubTab = 1
                                         activeTab = GlowTab.AUTOMATE
                                     },
                                     onSimulateMissedCall = { viewModel.simulateMissedCall("+91 98207 55109") },
@@ -341,7 +350,7 @@ private fun AuthenticatedGlowDeskShell(
                                         viewModel.sendManualWhatsAppMessage(
                                             cust.name,
                                             cust.phone,
-                                            "Happy Birthday ${cust.name}! Enjoy 15% OFF any facial or spa treat this week at ${parlour.parlourName}. Code: BDAYGLOW.",
+                                            "Happy Birthday ${cust.name}! 🎉 Aaj ke liye special: ₹150 off at ${parlour.parlourName}. Code: BDAY150.",
                                         )
                                     },
                                 )
@@ -373,12 +382,18 @@ private fun AuthenticatedGlowDeskShell(
                                 )
 
                                 GlowTab.AUTOMATE -> AutomationsScreen(
+                                    parlour = parlour,
+                                    appointments = appointments,
+                                    customers = customers,
                                     automations = automations,
                                     missedCalls = missedCalls,
                                     messages = messages,
+                                    hinglishMode = hinglishMode,
                                     isGeneratingCopy = isGeneratingCopy,
                                     isWideScreen = isWideScreen,
                                     initialSubTab = automationsSubTab,
+                                    initialPillar = autopilotPillar,
+                                    onToggleHinglish = viewModel::toggleHinglishMode,
                                     onToggleAutomation = viewModel::toggleAutomation,
                                     onSaveAutomationTemplate = viewModel::saveAutomationTemplate,
                                     onImproveTemplateWithAi = { rule, onResult ->
@@ -391,6 +406,27 @@ private fun AuthenticatedGlowDeskShell(
                                     onTriggerMissedCallFollowUp = viewModel::triggerMissedCallFollowUp,
                                     onMarkMissedCallStatus = viewModel::markMissedCallStatus,
                                     onSendManualWhatsApp = viewModel::sendManualWhatsAppMessage,
+                                    onBookMissedCallCombo = viewModel::bookMissedCallWithCombo,
+                                    onUpdateAppointmentStatus = viewModel::updateAppointmentStatus,
+                                    onRescheduleAppointment = viewModel::rescheduleAppointment,
+                                    onPromoteWaitlist = viewModel::promoteWaitlistIntoSlot,
+                                    onBookRepeatOrWinBack = viewModel::bookRepeatOrWinBack,
+                                    onLaunchFestivalOffer = { title, tag, discount, body ->
+                                        viewModel.createAndLaunchCampaign(
+                                            title = title,
+                                            type = "FESTIVAL",
+                                            festivalTag = tag,
+                                            segment = "All Customers",
+                                            discountOffer = discount,
+                                            messageBody = body,
+                                            scheduleLabel = "Sent now",
+                                            sendNow = true,
+                                        )
+                                    },
+                                    onSendBirthdayWish = { cust, body ->
+                                        viewModel.sendManualWhatsAppMessage(cust.name, cust.phone, body)
+                                    },
+                                    onSendStarReview = viewModel::sendQuickStarReviewLink,
                                 )
 
                                 GlowTab.GROWTH -> CrmAndGrowthScreen(

@@ -215,41 +215,53 @@ fun AuthScreen(
                             }
                         }
 
-                        Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = BlushPink,
+                            ) {
+                                Text(
+                                    text = "4 cheezein automatic • 1 call = ₹800",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                                )
+                            }
                             Text(
-                                text = "Your Front Desk,\nAutomated with AI.",
+                                text = "Your Parlour Desk,\nAutomated with AI.",
                                 style = MaterialTheme.typography.displayMedium,
                                 color = Color.White,
                             )
                             Text(
-                                text = "Built for Indian beauty parlours on tablets and phones — manage walk-ins, Gemini AI WhatsApp bookings, missed-call recovery, and repeat guest campaigns from one counter.",
+                                text = "When your beauticians are busy at the chair, GlowDesk rescues missed calls, fills cancelled slots from the waitlist, brings back repeat clients, and sends festival & birthday offers automatically.",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = Color.White.copy(alpha = 0.82f),
+                                color = Color.White.copy(alpha = 0.85f),
                             )
 
-                            Spacer(Modifier.height(4.dp))
+                            Spacer(Modifier.height(2.dp))
 
-                            TabletBrandPillar(
-                                icon = Icons.Default.SupportAgent,
-                                title = "Gemini AI Receptionist",
-                                subtitle = "Live slot checks, pricing & double-booking protection",
-                            )
                             TabletBrandPillar(
                                 icon = Icons.Default.PhoneMissed,
-                                title = "Missed-Call to Booking",
-                                subtitle = "Instant follow-up booking link on every missed call",
+                                title = "1. Missed Call = Booking + Combo Upsell",
+                                subtitle = "Instant WhatsApp slot picker & ₹50 combo offer",
                             )
                             TabletBrandPillar(
                                 icon = Icons.Default.CalendarMonth,
-                                title = "Private Cloud Parlour Vault",
-                                subtitle = "Multi-tenant salon CRM, staff & revenue synced securely",
+                                title = "2. Reminder + Instant Waitlist Auto-Fill",
+                                subtitle = "Cancelled slots automatically go to waitlisted guests",
+                            )
+                            TabletBrandPillar(
+                                icon = Icons.Default.SupportAgent,
+                                title = "3. Repeat Ring & 4. Festival + 5★ Reviews",
+                                subtitle = "21-day threading, 60-day win-back, Karwa Chauth & Google reviews",
                             )
                         }
 
                         Text(
-                            text = "GlowDesk Android • Tablet & Mobile Ready",
+                            text = "GlowDesk Android • Hinglish & English Ready",
                             style = MaterialTheme.typography.labelSmall,
-                            color = Color.White.copy(alpha = 0.6f),
+                            color = Color.White.copy(alpha = 0.65f),
                         )
                     }
                 }

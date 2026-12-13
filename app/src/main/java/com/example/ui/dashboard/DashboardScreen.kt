@@ -74,7 +74,9 @@ import com.example.data.SalonService
 import com.example.ui.components.CustomerSplitDonutCard
 import com.example.ui.components.GlowCard
 import com.example.ui.components.KpiMetricCard
+import com.example.ui.components.LotusPetalBackdrop
 import com.example.ui.components.MonthlyRevenueLineChart
+import com.example.ui.components.NumberedPillarBadge
 import com.example.ui.components.PopularServicesCard
 import com.example.ui.components.StatusPill
 import com.example.ui.components.WeeklyBookingsBarChart
@@ -103,7 +105,9 @@ fun DashboardScreen(
     missedCalls: List<MissedCallLog>,
     services: List<SalonService>,
     automations: List<AutomationRule>,
+    hinglishMode: Boolean,
     isWideScreen: Boolean,
+    onOpenAutopilotPillar: (Int) -> Unit,
     onOpenAiReceptionist: () -> Unit,
     onOpenMissedCalls: () -> Unit,
     onOpenCustomers: () -> Unit,
@@ -156,15 +160,18 @@ fun DashboardScreen(
         }
     }
 
-    if (isWideScreen) {
-        // Native Android Tablet 2-Pane Command Deck (No stretched website hero!)
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 20.dp, vertical = 14.dp)
-                .testTag("dashboard_screen"),
-            horizontalArrangement = Arrangement.spacedBy(18.dp),
-        ) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        LotusPetalBackdrop(modifier = Modifier.fillMaxSize())
+
+        if (isWideScreen) {
+            // Native Android Tablet 2-Pane Command Deck
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 20.dp, vertical = 14.dp)
+                    .testTag("dashboard_screen"),
+                horizontalArrangement = Arrangement.spacedBy(18.dp),
+            ) {
             // Left Primary Analytics & KPI Pane (66%)
             LazyColumn(
                 modifier = Modifier
@@ -282,6 +289,19 @@ fun DashboardScreen(
                             }
                         }
                     }
+                }
+
+                // 4-Pillar Automatic Strip ("4 cheezein automatic" from video)
+                item {
+                    FourPillarQuickStrip(
+                        hinglishMode = hinglishMode,
+                        isWideScreen = true,
+                        missedCallCount = missedCalls.size,
+                        waitlistCount = pendingCount,
+                        inactiveCount = followUpNeededCount,
+                        birthdayCount = upcomingBirthdayCustomers.size,
+                        onOpenPillar = onOpenAutopilotPillar,
+                    )
                 }
 
                 // 5-Column KPI Grid (2 clean rows)
@@ -570,6 +590,18 @@ fun DashboardScreen(
             }
 
             item {
+                FourPillarQuickStrip(
+                    hinglishMode = hinglishMode,
+                    isWideScreen = false,
+                    missedCallCount = missedCalls.size,
+                    waitlistCount = pendingCount,
+                    inactiveCount = followUpNeededCount,
+                    birthdayCount = upcomingBirthdayCustomers.size,
+                    onOpenPillar = onOpenAutopilotPillar,
+                )
+            }
+
+            item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     metrics.chunked(2).forEach { rowItems ->
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -666,6 +698,119 @@ fun DashboardScreen(
             }
 
             item { Spacer(Modifier.height(72.dp)) }
+        }
+    }
+    }
+}
+
+@Composable
+private fun FourPillarQuickStrip(
+    hinglishMode: Boolean,
+    isWideScreen: Boolean,
+    missedCallCount: Int,
+    waitlistCount: Int,
+    inactiveCount: Int,
+    birthdayCount: Int,
+    onOpenPillar: (Int) -> Unit,
+) {
+    val pillars = listOf(
+        Triple(
+            if (hinglishMode) "Missed Call = Booking" else "Missed Call Rescue",
+            "1 call = ₹800 • $missedCallCount calls",
+            BlushPink,
+        ),
+        Triple(
+            if (hinglishMode) "Reminder + Waitlist" else "Reminder & Waitlist",
+            "$waitlistCount waitlist • auto-fill",
+            ChampagneGold,
+        ),
+        Triple(
+            if (hinglishMode) "Repeat + Win-Back" else "Repeat & Win-Back",
+            "21d ring • $inactiveCount due",
+            ForestGreen,
+        ),
+        Triple(
+            if (hinglishMode) "Offers + Review" else "Offers & Reviews",
+            "Festivals • $birthdayCount b'days • 5★",
+            StatusIndigo,
+        ),
+    )
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Surface(shape = RoundedCornerShape(8.dp), color = ForestGreen) {
+                    Text(
+                        text = if (hinglishMode) "4 cheezein automatic" else "4-Pillar Autopilot",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    )
+                }
+                Text(
+                    text = if (hinglishMode) "Tap karein live chalane ke liye" else "Tap any pillar to run live",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        if (isWideScreen) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                pillars.forEachIndexed { idx, (title, sub, accent) ->
+                    GlowCard(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable { onOpenPillar(idx) }
+                            .testTag("dashboard_pillar_card_${idx + 1}"),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            NumberedPillarBadge(number = idx + 1, backgroundColor = accent)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(sub, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                pillars.chunked(2).forEachIndexed { rowIdx, pair ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        pair.forEachIndexed { colIdx, (title, sub, accent) ->
+                            val idx = rowIdx * 2 + colIdx
+                            GlowCard(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable { onOpenPillar(idx) }
+                                    .testTag("dashboard_pillar_card_${idx + 1}"),
+                            ) {
+                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    NumberedPillarBadge(number = idx + 1, backgroundColor = accent)
+                                    Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(sub, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

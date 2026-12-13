@@ -168,6 +168,13 @@ class GlowDeskViewModel(
     private val _generatedCopyText = MutableStateFlow<String?>(null)
     val generatedCopyText: StateFlow<String?> = _generatedCopyText.asStateFlow()
 
+    private val _hinglishMode = MutableStateFlow(true)
+    val hinglishMode: StateFlow<Boolean> = _hinglishMode.asStateFlow()
+
+    fun toggleHinglishMode() {
+        _hinglishMode.value = !_hinglishMode.value
+    }
+
     fun dismissBanner() {
         _statusBanner.value = null
     }
@@ -935,6 +942,253 @@ class GlowDeskViewModel(
                 timestampLabel = "Today, ${currentTimeLabel()}",
             ).onSuccess {
                 _statusBanner.value = "Manual WhatsApp reply queued (Sandbox)."
+            }
+        }
+    }
+
+    // --- 4-Pillar Autopilot Quick Actions (Video Workflow Parity) ---
+
+    fun bookMissedCallWithCombo(
+        missedCall: MissedCallLog?,
+        customerName: String,
+        customerPhone: String,
+        primaryServiceName: String,
+        comboAdded: Boolean,
+        dateIso: String,
+        timeSlot: String,
+    ) {
+        viewModelScope.launch {
+            val matchedService = services.value.firstOrNull {
+                it.name.contains(primaryServiceName, ignoreCase = true)
+            } ?: services.value.firstOrNull()
+            val staffMember = staff.value.firstOrNull { it.active } ?: staff.value.firstOrNull()
+            val basePrice = matchedService?.priceInr ?: when {
+                primaryServiceName.contains("Facial", true) -> 1499L
+                primaryServiceName.contains("Hair", true) -> 1299L
+                else -> 249L
+            }
+            val finalName = if (comboAdded) "$primaryServiceName + Eyebrow Combo" else (matchedService?.name ?: primaryServiceName)
+            val finalPrice = if (comboAdded) (basePrice + 100L) else basePrice // Eyebrow ₹150 - ₹50 combo discount = +₹100
+            val existingCust = customers.value.firstOrNull {
+                it.name.equals(customerName, ignoreCase = true) ||
+                    (customerPhone.isNotBlank() && it.phone == customerPhone)
+            }
+            val res = repository.createAppointment(
+                customerId = existingCust?.id ?: "",
+                customerName = customerName,
+                customerPhone = customerPhone.ifBlank { existingCust?.phone ?: "+91 98200 11223" },
+                serviceId = matchedService?.id ?: "",
+                serviceName = finalName,
+                servicePriceInr = finalPrice,
+                staffId = staffMember?.id ?: "",
+                staffName = staffMember?.name ?: "Ananya Verma",
+                dateIso = dateIso,
+                timeSlot = timeSlot,
+                status = "CONFIRMED",
+                source = "MISSED_CALL",
+                notes = if (comboAdded) "Auto-booked from missed call + ₹50 combo upsell accepted" else "Auto-booked from missed call",
+            )
+            res.onSuccess {
+                if (missedCall != null) {
+                    repository.updateMissedCall(
+                        missedCall.id,
+                        mapOf("customerReplied" to true, "conversionStatus" to "BOOKED", "whatsappFollowUpSent" to true),
+                    )
+                }
+                val confirmText = if (_hinglishMode.value) {
+                    if (comboAdded) {
+                        "Booking confirmed ✓ $finalName - kal $timeSlot (Combo ₹50 off applied!)"
+                    } else {
+                        "Booking confirmed ✓ $finalName - kal $timeSlot"
+                    }
+                } else {
+                    if (comboAdded) {
+                        "Booking confirmed ✓ $finalName tomorrow at $timeSlot (₹50 combo discount applied)"
+                    } else {
+                        "Booking confirmed ✓ $finalName tomorrow at $timeSlot"
+                    }
+                }
+                repository.logWhatsAppMessage(
+                    customerName = customerName,
+                    customerPhone = customerPhone.ifBlank { "+91 98200 11223" },
+                    direction = "OUTBOUND_AI",
+                    body = confirmText,
+                    deliveryStatus = "SANDBOX_QUEUED",
+                    timestampLabel = "Today, ${currentTimeLabel()}",
+                )
+                bumpAutomationStat("auto_1_missed_call")
+                _statusBanner.value = if (comboAdded) {
+                    "Ek booking, do service! $customerName confirmed with ₹50 combo upsell."
+                } else {
+                    "$customerName confirmed for $finalName at $timeSlot!"
+                }
+            }.onFailure { err ->
+                _statusBanner.value = err.localizedMessage ?: "Could not confirm missed-call booking."
+            }
+        }
+    }
+
+    fun promoteWaitlistIntoSlot(
+        waitlistCustomerName: String,
+        waitlistCustomerPhone: String,
+        waitlistAppointmentId: String?,
+        serviceName: String,
+        servicePriceInr: Long,
+        dateIso: String,
+        timeSlot: String,
+    ) {
+        viewModelScope.launch {
+            val staffMember = staff.value.firstOrNull { it.active } ?: staff.value.firstOrNull()
+            val result = if (!waitlistAppointmentId.isNullOrBlank()) {
+                repository.updateAppointment(
+                    waitlistAppointmentId,
+                    mapOf(
+                        "dateIso" to dateIso,
+                        "timeSlot" to timeSlot,
+                        "status" to "CONFIRMED",
+                        "notes" to "Auto-filled from waitlist in minutes",
+                    ),
+                )
+            } else {
+                repository.createAppointment(
+                    customerId = "",
+                    customerName = waitlistCustomerName,
+                    customerPhone = waitlistCustomerPhone.ifBlank { "+91 98192 55410" },
+                    serviceId = "",
+                    serviceName = serviceName,
+                    servicePriceInr = servicePriceInr.coerceAtLeast(800L),
+                    staffId = staffMember?.id ?: "",
+                    staffName = staffMember?.name ?: "Ananya Verma",
+                    dateIso = dateIso,
+                    timeSlot = timeSlot,
+                    status = "CONFIRMED",
+                    source = "WHATSAPP",
+                    notes = "Auto-filled from waitlist in minutes",
+                ).map { Unit }
+            }
+            result.onSuccess {
+                val msg = if (_hinglishMode.value) {
+                    "Slot bhar gaya ⚡ $waitlistCustomerName ji, aapka $timeSlot slot confirm ho gaya!"
+                } else {
+                    "Slot filled ⚡ $waitlistCustomerName is now confirmed for $timeSlot!"
+                }
+                repository.logWhatsAppMessage(
+                    customerName = waitlistCustomerName,
+                    customerPhone = waitlistCustomerPhone.ifBlank { "+91 98192 55410" },
+                    direction = "OUTBOUND_AI",
+                    body = msg,
+                    deliveryStatus = "SANDBOX_QUEUED",
+                    timestampLabel = "Today, ${currentTimeLabel()}",
+                )
+                bumpAutomationStat("auto_4_waitlist")
+                _statusBanner.value = msg
+            }.onFailure { err ->
+                _statusBanner.value = err.localizedMessage ?: "Failed to fill slot from waitlist."
+            }
+        }
+    }
+
+    fun bookRepeatOrWinBack(
+        customer: Customer,
+        serviceLabel: String,
+        dayChoice: String,
+        isWinBack: Boolean,
+        discountInr: Long,
+    ) {
+        viewModelScope.launch {
+            val matchedService = services.value.firstOrNull {
+                it.name.contains(serviceLabel, ignoreCase = true)
+            } ?: services.value.firstOrNull()
+            val staffMember = staff.value.firstOrNull { it.name.equals(customer.preferredStaffName, true) }
+                ?: staff.value.firstOrNull()
+            val dateIso = if (dayChoice.equals("Aaj", true) || dayChoice.equals("Today", true)) {
+                DemoSeedData.TODAY_ISO
+            } else {
+                DemoSeedData.TOMORROW_ISO
+            }
+            val price = ((matchedService?.priceInr ?: 800L) - discountInr).coerceAtLeast(100L)
+            val res = repository.createAppointment(
+                customerId = customer.id,
+                customerName = customer.name,
+                customerPhone = customer.phone,
+                serviceId = matchedService?.id ?: "",
+                serviceName = serviceLabel,
+                servicePriceInr = price,
+                staffId = staffMember?.id ?: "",
+                staffName = staffMember?.name ?: "Ananya Verma",
+                dateIso = dateIso,
+                timeSlot = if (isWinBack) "4:00 PM" else "5:30 PM",
+                status = "CONFIRMED",
+                source = "WHATSAPP",
+                notes = if (isWinBack) "Win-back comeback booking (₹$discountInr off)" else "Repeat cycle ($dayChoice) auto-booking",
+            )
+            res.onSuccess {
+                val msg = if (isWinBack) {
+                    if (_hinglishMode.value) {
+                        "${customer.name}, aapko miss kiya! 💗 ₹$discountInr off ke saath aapki booking confirm ho gayi ($dayChoice)."
+                    } else {
+                        "Welcome back ${customer.name}! 💗 Your comeback slot ($dayChoice) with ₹$discountInr off is confirmed."
+                    }
+                } else {
+                    if (_hinglishMode.value) {
+                        "Hi ${customer.name} 🌸 Aapki $serviceLabel $dayChoice ke liye book ho gayi hai!"
+                    } else {
+                        "Hi ${customer.name} 🌸 Your repeat $serviceLabel is booked for $dayChoice!"
+                    }
+                }
+                repository.logWhatsAppMessage(
+                    customerName = customer.name,
+                    customerPhone = customer.phone,
+                    direction = "OUTBOUND_AI",
+                    body = msg,
+                    deliveryStatus = "SANDBOX_QUEUED",
+                    timestampLabel = "Today, ${currentTimeLabel()}",
+                )
+                bumpAutomationStat(if (isWinBack) "auto_6_winback" else "auto_5_followup")
+                _statusBanner.value = if (isWinBack) {
+                    "Wapas aa gayi 💗 ${customer.name} booked with ₹$discountInr off!"
+                } else {
+                    "Booked ✓ ${customer.name}'s $serviceLabel scheduled for $dayChoice!"
+                }
+            }.onFailure { err ->
+                _statusBanner.value = err.localizedMessage ?: "Failed to save booking."
+            }
+        }
+    }
+
+    fun sendQuickStarReviewLink(customerName: String, phone: String, serviceName: String, stars: Int) {
+        viewModelScope.launch {
+            val reviewLink = currentParlour()?.googleReviewLink?.ifBlank { "https://g.page/r/glow-parlour/review" }
+                ?: "https://g.page/r/glow-parlour/review"
+            repository.addReview(
+                customerName = customerName,
+                customerPhone = phone,
+                serviceName = serviceName,
+                rating = stars.toLong(),
+                comment = if (stars >= 4) "Loved the service! Shared Google review link." else "Needs quick manager follow-up.",
+            )
+            val body = if (stars >= 4) {
+                if (_hinglishMode.value) {
+                    "Thank you $customerName ji for $stars★! 💛 Please share a quick Google review: $reviewLink"
+                } else {
+                    "Thank you $customerName for rating us $stars★! 💛 Share a quick Google review: $reviewLink"
+                }
+            } else {
+                "Sorry $customerName ji! Our salon manager will call you personally to make it right."
+            }
+            repository.logWhatsAppMessage(
+                customerName = customerName,
+                customerPhone = phone,
+                direction = "OUTBOUND_AI",
+                body = body,
+                deliveryStatus = "SANDBOX_QUEUED",
+                timestampLabel = "Today, ${currentTimeLabel()}",
+            )
+            bumpAutomationStat("auto_9_reviews")
+            _statusBanner.value = if (stars >= 4) {
+                "Google review link ✓ sent to $customerName!"
+            } else {
+                "Low-rating alert logged — private manager follow-up queued."
             }
         }
     }

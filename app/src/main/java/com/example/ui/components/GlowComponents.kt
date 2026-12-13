@@ -116,6 +116,153 @@ fun statusColors(status: String): Pair<Color, Color> = when (status.uppercase())
 }
 
 @Composable
+fun LotusPetalBackdrop(
+    modifier: Modifier = Modifier,
+    petalColor: Color = BlushPink,
+    mandalaColor: Color = ChampagneGold,
+) {
+    Canvas(modifier = modifier) {
+        // Subtle lotus mandala watermark in top-right and bottom-left
+        val topRightCenter = Offset(size.width * 0.88f, size.height * 0.22f)
+        val bottomLeftCenter = Offset(size.width * 0.10f, size.height * 0.84f)
+        listOf(topRightCenter to (size.minDimension * 0.30f), bottomLeftCenter to (size.minDimension * 0.26f)).forEach { (center, radius) ->
+            for (i in 0 until 12) {
+                val angleRad = Math.toRadians(i * 30.0)
+                val tipX = center.x + (radius * kotlin.math.cos(angleRad)).toFloat()
+                val tipY = center.y + (radius * kotlin.math.sin(angleRad)).toFloat()
+                drawCircle(
+                    color = mandalaColor.copy(alpha = 0.08f),
+                    radius = radius * 0.28f,
+                    center = Offset((center.x + tipX) / 2f, (center.y + tipY) / 2f),
+                    style = Stroke(width = 1.8f),
+                )
+            }
+            drawCircle(
+                color = mandalaColor.copy(alpha = 0.09f),
+                radius = radius * 0.22f,
+                center = center,
+                style = Stroke(width = 1.6f),
+            )
+        }
+        // Floating soft rose petals
+        val petalPoints = listOf(
+            Triple(0.14f, 0.16f, 11f),
+            Triple(0.32f, 0.09f, 8f),
+            Triple(0.74f, 0.14f, 12f),
+            Triple(0.86f, 0.42f, 9f),
+            Triple(0.22f, 0.68f, 10f),
+            Triple(0.65f, 0.78f, 11f),
+        )
+        petalPoints.forEach { (fx, fy, r) ->
+            val cx = size.width * fx
+            val cy = size.height * fy
+            drawOval(
+                color = petalColor.copy(alpha = 0.16f),
+                topLeft = Offset(cx - r, cy - r * 0.55f),
+                size = Size(r * 2f, r * 1.1f),
+            )
+        }
+    }
+}
+
+@Composable
+fun NumberedPillarBadge(
+    number: Int,
+    backgroundColor: Color = BlushPink,
+    contentColor: Color = Color.White,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = CircleShape,
+        color = backgroundColor,
+        modifier = modifier.size(28.dp),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text = "$number",
+                style = MaterialTheme.typography.labelLarge,
+                color = contentColor,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+    }
+}
+
+@Composable
+fun CircularDaysRing(
+    days: Int,
+    targetDays: Int,
+    ringColor: Color = ForestGreen,
+    modifier: Modifier = Modifier,
+) {
+    val progress = (days.toFloat() / targetDays.coerceAtLeast(1).toFloat()).coerceIn(0.15f, 1f)
+    Box(
+        modifier = modifier.size(48.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val stroke = Stroke(width = 6.5f, cap = StrokeCap.Round)
+            val pad = 5f
+            val arcSize = Size(size.width - pad * 2, size.height - pad * 2)
+            drawArc(
+                color = ringColor.copy(alpha = 0.16f),
+                startAngle = -90f,
+                sweepAngle = 360f,
+                useCenter = false,
+                topLeft = Offset(pad, pad),
+                size = arcSize,
+                style = stroke,
+            )
+            drawArc(
+                color = ringColor,
+                startAngle = -90f,
+                sweepAngle = 360f * progress,
+                useCenter = false,
+                topLeft = Offset(pad, pad),
+                size = arcSize,
+                style = stroke,
+            )
+        }
+        Text(
+            text = "$days",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+    }
+}
+
+@Composable
+fun QuickReplyChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    selectedBg: Color = ForestGreen,
+    selectedFg: Color = Color.White,
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = if (selected) selectedBg else MaterialTheme.colorScheme.surface,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (selected) selectedBg else MaterialTheme.colorScheme.outlineVariant,
+        ),
+        modifier = modifier.clickable(onClick = onClick),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (selected) selectedFg else MaterialTheme.colorScheme.onSurface,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+        )
+    }
+}
+
+@Composable
 fun KpiMetricCard(
     title: String,
     value: String,
