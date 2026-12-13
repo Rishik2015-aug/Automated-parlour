@@ -2,6 +2,7 @@ package com.example.ui.automations
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -94,6 +95,7 @@ fun AutomationsScreen(
     onTriggerMissedCallFollowUp: (MissedCallLog) -> Unit,
     onMarkMissedCallStatus: (MissedCallLog, String) -> Unit,
     onSendManualWhatsApp: (String, String, String) -> Unit,
+    onOpenMessageInWhatsApp: (WhatsAppMessage) -> Unit = {},
     onBookMissedCallCombo: (MissedCallLog?, String, String, String, Boolean, String, String) -> Unit,
     onUpdateAppointmentStatus: (Appointment, String) -> Unit,
     onRescheduleAppointment: (Appointment, String, String) -> Unit,
@@ -228,6 +230,7 @@ fun AutomationsScreen(
                                     WhatsAppHistoryPane(
                                         messages = messages,
                                         onSendManual = onSendManualWhatsApp,
+                                        onOpenInWhatsApp = onOpenMessageInWhatsApp,
                                     )
                                 }
                             }
@@ -252,6 +255,7 @@ fun AutomationsScreen(
                         else -> WhatsAppHistoryPane(
                             messages = messages,
                             onSendManual = onSendManualWhatsApp,
+                            onOpenInWhatsApp = onOpenMessageInWhatsApp,
                         )
                     }
                 }
@@ -608,22 +612,55 @@ private fun MissedCallManagementPane(
 private fun WhatsAppHistoryPane(
     messages: List<WhatsAppMessage>,
     onSendManual: (String, String, String) -> Unit,
+    onOpenInWhatsApp: (WhatsAppMessage) -> Unit,
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val waStatus = remember(context) { com.example.util.WhatsAppBridge.detectInstalledApps(context) }
+    val waPref = remember(context) { com.example.util.WhatsAppBridge.loadPreference(context) }
     var recipient by remember { mutableStateOf("Pooja Malhotra") }
+    var recipientPhone by remember { mutableStateOf("+91 98192 55410") }
     var bodyText by remember { mutableStateOf("") }
 
     Column(modifier = Modifier.fillMaxSize()) {
         Surface(
-            color = StatusAmberBg,
-            shape = RoundedCornerShape(14.dp),
+            color = StatusEmeraldBg,
+            shape = RoundedCornerShape(16.dp),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text(
-                text = "WhatsApp Business Cloud API is in Sandbox Mode. Messages below are logged locally in Firestore until live Meta credentials are connected.",
-                style = MaterialTheme.typography.bodySmall,
-                color = StatusAmber,
-                modifier = Modifier.padding(10.dp),
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (waStatus.anyInstalled) {
+                            "Linked to ${waStatus.activeLabel(waPref)} ✓"
+                        } else {
+                            "Linked via WhatsApp Web (wa.me)"
+                        },
+                        style = MaterialTheme.typography.titleSmall,
+                        color = StatusEmerald,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = "Messages open directly in real WhatsApp with text pre-filled.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                OutlinedButton(
+                    onClick = { com.example.util.WhatsAppBridge.openWhatsAppApp(context) },
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, StatusEmerald),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                ) {
+                    Text("Open App", color = StatusEmerald, style = MaterialTheme.typography.labelMedium)
+                }
+            }
         }
 
         Spacer(Modifier.height(10.dp))
@@ -637,7 +674,7 @@ private fun WhatsAppHistoryPane(
                 val (sBg, sFg) = statusColors(msg.deliveryStatus)
                 val dirLabel = when (msg.direction) {
                     "INBOUND" -> "Customer Inbound"
-                    "OUTBOUND_HUMAN" -> "Owner Handover"
+                    "OUTBOUND_HUMAN" -> "Owner Reply"
                     else -> "AI Receptionist"
                 }
                 GlowCard(modifier = Modifier.fillMaxWidth()) {
@@ -647,7 +684,11 @@ private fun WhatsAppHistoryPane(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.weight(1f),
+                            ) {
                                 Icon(Icons.Default.Forum, contentDescription = null, tint = ForestGreen, modifier = Modifier.size(16.dp))
                                 Text(msg.customerName, style = MaterialTheme.typography.titleSmall)
                             }
@@ -657,37 +698,74 @@ private fun WhatsAppHistoryPane(
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(dirLabel, style = MaterialTheme.typography.labelSmall, color = BlushPink, fontWeight = FontWeight.SemiBold)
-                            Text(msg.timestampLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                "$dirLabel • ${msg.timestampLabel}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = StatusEmeraldBg,
+                                modifier = Modifier
+                                    .clickable { onOpenInWhatsApp(msg) }
+                                    .testTag("open_whatsapp_msg_${msg.id}"),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send in WhatsApp", tint = StatusEmerald, modifier = Modifier.size(12.dp))
+                                    Text("Send in WhatsApp", style = MaterialTheme.typography.labelSmall, color = StatusEmerald, fontWeight = FontWeight.Bold)
+                                }
+                            }
                         }
                     }
                 }
             }
         }
 
-        // Manual Handover Quick Sender
+        // Direct Real WhatsApp Message Sender
         GlowCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Quick Human Handover Reply (Sandbox)", style = MaterialTheme.typography.labelLarge, color = ForestGreen)
+                Text("Send Direct WhatsApp Message", style = MaterialTheme.typography.labelLarge, color = ForestGreen)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = recipient,
+                        onValueChange = { recipient = it },
+                        label = { Text("Guest Name") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlinedTextField(
+                        value = recipientPhone,
+                        onValueChange = { recipientPhone = it },
+                        label = { Text("WhatsApp No.") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(
                         value = bodyText,
                         onValueChange = { bodyText = it },
-                        placeholder = { Text("Write reply to $recipient...") },
+                        placeholder = { Text("Type message to open in real WhatsApp...") },
                         singleLine = true,
                         modifier = Modifier.weight(1f),
                     )
                     Button(
                         onClick = {
-                            onSendManual(recipient, "+91 98192 55410", bodyText)
+                            onSendManual(recipient.ifBlank { "Guest" }, recipientPhone, bodyText)
                             bodyText = ""
                         },
                         enabled = bodyText.isNotBlank(),
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = ForestGreen),
+                        modifier = Modifier.testTag("direct_whatsapp_send_btn"),
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send manual reply", modifier = Modifier.size(18.dp))
+                        Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send on real WhatsApp", modifier = Modifier.size(18.dp))
                     }
                 }
             }

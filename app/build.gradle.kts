@@ -13,7 +13,7 @@ android {
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
   defaultConfig {
-    applicationId = "com.aistudio.glowdesk.mrvkpx"
+    applicationId = "com.aistudio.glowdesk.nwxqbr"
     minSdk = 24
     targetSdk = 36
     versionCode = 1

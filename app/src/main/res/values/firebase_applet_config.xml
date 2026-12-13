@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8" standalone="no"?>
 <resources>
     <string name="firestore_database_id" translatable="false">ai-studio-android-glowdesk-4096c63d-afdc-4cff-aa97-9b37d1b328f6</string>
-    <string name="recaptcha_site_key" translatable="false">6LdG0kUuAAAAAM7Z5KIDHURWdmtecdQzQkoytyV-</string>
+    <string name="recaptcha_site_key" translatable="false">6LelbUYuAAAAANtJwzAb3HM1QvPzvR6aXR1r-bVe</string>
 </resources>

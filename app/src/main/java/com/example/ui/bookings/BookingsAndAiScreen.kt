@@ -110,6 +110,8 @@ fun BookingsAndAiScreen(
     onUpdateStatus: (Appointment, String) -> Unit,
     onReschedule: (Appointment, String, String) -> Unit,
     onSendReminder: (Appointment, Boolean) -> Unit,
+    onSendAiReplyToWhatsApp: (String) -> Unit = {},
+    onOpenWhatsAppChat: (Appointment) -> Unit = {},
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
     var showManualBookingDialog by remember { mutableStateOf(false) }
@@ -149,6 +151,7 @@ fun BookingsAndAiScreen(
                         onReset = onResetChat,
                         onToggleHandover = onToggleHandover,
                         onExtractBooking = onExtractBooking,
+                        onSendAiReplyToWhatsApp = onSendAiReplyToWhatsApp,
                     )
                 }
             }
@@ -169,6 +172,7 @@ fun BookingsAndAiScreen(
                         onUpdateStatus = onUpdateStatus,
                         onRescheduleClick = { rescheduleTarget = it },
                         onSendReminder = onSendReminder,
+                        onOpenWhatsAppChat = onOpenWhatsAppChat,
                     )
                 }
             }
@@ -208,6 +212,7 @@ fun BookingsAndAiScreen(
                     onReset = onResetChat,
                     onToggleHandover = onToggleHandover,
                     onExtractBooking = onExtractBooking,
+                    onSendAiReplyToWhatsApp = onSendAiReplyToWhatsApp,
                 )
             } else {
                 ScheduleAndWaitlistPane(
@@ -216,6 +221,7 @@ fun BookingsAndAiScreen(
                     onUpdateStatus = onUpdateStatus,
                     onRescheduleClick = { rescheduleTarget = it },
                     onSendReminder = onSendReminder,
+                    onOpenWhatsAppChat = onOpenWhatsAppChat,
                 )
             }
         }
@@ -287,6 +293,7 @@ private fun AiReceptionistPane(
     onReset: () -> Unit,
     onToggleHandover: () -> Unit,
     onExtractBooking: () -> Unit,
+    onSendAiReplyToWhatsApp: (String) -> Unit,
 ) {
     var draftMessage by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
@@ -452,11 +459,45 @@ private fun AiReceptionistPane(
                                 )
                             }
                             Spacer(Modifier.height(4.dp))
-                            Text(
-                                text = bubble.timestamp,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (bubble.isFromCustomer) Color.White.copy(alpha = 0.72f) else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = bubble.timestamp,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (bubble.isFromCustomer) Color.White.copy(alpha = 0.72f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                if (!bubble.isFromCustomer && !bubble.isStreaming && bubble.text.isNotBlank()) {
+                                    Surface(
+                                        shape = RoundedCornerShape(50),
+                                        color = StatusEmeraldBg,
+                                        modifier = Modifier
+                                            .clickable { onSendAiReplyToWhatsApp(bubble.text) }
+                                            .testTag("send_ai_reply_whatsapp_${bubble.id}"),
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Filled.Send,
+                                                contentDescription = "Send reply on WhatsApp",
+                                                tint = StatusEmerald,
+                                                modifier = Modifier.size(12.dp),
+                                            )
+                                            Text(
+                                                text = "Send on WhatsApp",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = StatusEmerald,
+                                                fontWeight = FontWeight.Bold,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -540,6 +581,7 @@ private fun ScheduleAndWaitlistPane(
     onUpdateStatus: (Appointment, String) -> Unit,
     onRescheduleClick: (Appointment) -> Unit,
     onSendReminder: (Appointment, Boolean) -> Unit,
+    onOpenWhatsAppChat: (Appointment) -> Unit,
 ) {
     var statusFilter by remember { mutableStateOf("ALL") }
     val filtered = appointments.filter {
@@ -665,6 +707,17 @@ private fun ScheduleAndWaitlistPane(
                                     .horizontalScroll(rememberScrollState()),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
+                                OutlinedButton(
+                                    onClick = { onOpenWhatsAppChat(apt) },
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, StatusEmerald),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    modifier = Modifier.testTag("whatsapp_chat_apt_${apt.id}"),
+                                ) {
+                                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null, tint = StatusEmerald, modifier = Modifier.size(15.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("WhatsApp", color = StatusEmerald)
+                                }
                                 if (apt.status in listOf("PENDING", "WAITLIST")) {
                                     Button(
                                         onClick = { onUpdateStatus(apt, "CONFIRMED") },

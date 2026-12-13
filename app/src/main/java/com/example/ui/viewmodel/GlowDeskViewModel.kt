@@ -19,13 +19,17 @@ import com.example.data.SalonService
 import com.example.data.StaffMember
 import com.example.data.UiState
 import com.example.data.WhatsAppMessage
+import com.example.util.WhatsAppLaunchRequest
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flowOf
@@ -127,6 +131,26 @@ class GlowDeskViewModel(
     // Transient UI feedback
     private val _statusBanner = MutableStateFlow<String?>(null)
     val statusBanner: StateFlow<String?> = _statusBanner.asStateFlow()
+
+    // Real Android WhatsApp / WhatsApp Business launch events
+    private val _whatsappLaunchEvents = MutableSharedFlow<WhatsAppLaunchRequest>(extraBufferCapacity = 4)
+    val whatsappLaunchEvents: SharedFlow<WhatsAppLaunchRequest> = _whatsappLaunchEvents.asSharedFlow()
+
+    fun launchWhatsAppDirect(customerName: String, phone: String, message: String, forceLaunch: Boolean = true) {
+        if (message.isBlank()) return
+        _whatsappLaunchEvents.tryEmit(
+            WhatsAppLaunchRequest(
+                customerName = customerName,
+                phone = phone,
+                message = message,
+                forceLaunch = forceLaunch,
+            ),
+        )
+    }
+
+    fun showStatusMessage(message: String) {
+        _statusBanner.value = message
+    }
 
     private val _isSubmittingOnboarding = MutableStateFlow(false)
     val isSubmittingOnboarding: StateFlow<Boolean> = _isSubmittingOnboarding.asStateFlow()
@@ -511,11 +535,12 @@ class GlowDeskViewModel(
                                 customerPhone = waitlistCandidate.customerPhone,
                                 direction = "OUTBOUND_AI",
                                 body = alertText,
-                                deliveryStatus = "SANDBOX_QUEUED",
+                                deliveryStatus = "OPENED_WHATSAPP",
                                 timestampLabel = "Today, ${currentTimeLabel()}",
                             )
                             bumpAutomationStat("auto_4_waitlist")
-                            _statusBanner.value = "Slot cancelled — Waitlisted guest ${waitlistCandidate.customerName} auto-notified!"
+                            launchWhatsAppDirect(waitlistCandidate.customerName, waitlistCandidate.customerPhone, alertText, forceLaunch = false)
+                            _statusBanner.value = "Slot cancelled — Opening WhatsApp for waitlisted guest ${waitlistCandidate.customerName}!"
                         } else {
                             _statusBanner.value = "Appointment cancelled and slot reopened."
                         }
@@ -523,16 +548,18 @@ class GlowDeskViewModel(
 
                     "COMPLETED" -> {
                         val reviewLink = currentParlour()?.googleReviewLink?.ifBlank { "https://g.page/r/glow-parlour/review" } ?: ""
+                        val reviewBody = "Thank you for visiting ${currentParlourName()}, ${appointment.customerName}! Share your feedback: $reviewLink"
                         repository.logWhatsAppMessage(
                             customerName = appointment.customerName,
                             customerPhone = appointment.customerPhone,
                             direction = "OUTBOUND_AI",
-                            body = "Thank you for visiting ${currentParlourName()}, ${appointment.customerName}! Share your feedback: $reviewLink",
-                            deliveryStatus = "SANDBOX_QUEUED",
+                            body = reviewBody,
+                            deliveryStatus = "OPENED_WHATSAPP",
                             timestampLabel = "Today, ${currentTimeLabel()}",
                         )
                         bumpAutomationStat("auto_9_reviews")
-                        _statusBanner.value = "Marked Completed — Google review request queued (Sandbox)."
+                        launchWhatsAppDirect(appointment.customerName, appointment.customerPhone, reviewBody, forceLaunch = false)
+                        _statusBanner.value = "Marked Completed — Opening WhatsApp review invite for ${appointment.customerName}."
                     }
 
                     "CONFIRMED" -> {
@@ -571,18 +598,20 @@ class GlowDeskViewModel(
         viewModelScope.launch {
             val field = if (isTwoHour) "reminder2hSent" else "reminder24hSent"
             val label = if (isTwoHour) "2-hour" else "24-hour"
+            val reminderBody = "Hi ${appointment.customerName}, $label reminder for your ${appointment.serviceName} at ${currentParlourName()} (${appointment.timeSlot}). Reply CONFIRM or RESCHEDULE!"
             val res = repository.updateAppointment(appointment.id, mapOf(field to true))
             res.onSuccess {
                 repository.logWhatsAppMessage(
                     customerName = appointment.customerName,
                     customerPhone = appointment.customerPhone,
                     direction = "OUTBOUND_AI",
-                    body = "Hi ${appointment.customerName}, $label reminder for your ${appointment.serviceName} at ${currentParlourName()} (${appointment.timeSlot}).",
-                    deliveryStatus = "SANDBOX_QUEUED",
+                    body = reminderBody,
+                    deliveryStatus = "OPENED_WHATSAPP",
                     timestampLabel = "Today, ${currentTimeLabel()}",
                 )
                 bumpAutomationStat("auto_3_reminders")
-                _statusBanner.value = "Sent $label reminder to ${appointment.customerName} (Sandbox)."
+                launchWhatsAppDirect(appointment.customerName, appointment.customerPhone, reminderBody, forceLaunch = true)
+                _statusBanner.value = "Opening WhatsApp $label reminder for ${appointment.customerName}."
             }
         }
     }
@@ -599,7 +628,7 @@ class GlowDeskViewModel(
             val autoEnabled = missedAuto?.enabled ?: true
             val pName = currentParlourName()
             val followUpBody = if (autoEnabled) {
-                "Hello${matchedCustomer?.let { " ${it.name}" } ?: ""}! Sorry we missed your call. Welcome to $pName. Would you like to book an appointment? Reply here or tap https://glowdesk.in/book"
+                "Hello${matchedCustomer?.let { " ${it.name}" } ?: ""}! Sorry we missed your call. Welcome to $pName. Would you like to book an appointment? Reply here with your preferred time!"
             } else {
                 ""
             }
@@ -618,11 +647,12 @@ class GlowDeskViewModel(
                         customerPhone = cleanPhone,
                         direction = "OUTBOUND_AI",
                         body = followUpBody,
-                        deliveryStatus = "SANDBOX_QUEUED",
+                        deliveryStatus = "OPENED_WHATSAPP",
                         timestampLabel = "Today, ${currentTimeLabel()}",
                     )
                     bumpAutomationStat("auto_1_missed_call")
-                    _statusBanner.value = "Missed call logged — auto WhatsApp booking link sent (Sandbox)!"
+                    launchWhatsAppDirect(matchedCustomer?.name ?: cleanPhone, cleanPhone, followUpBody, forceLaunch = false)
+                    _statusBanner.value = "Missed call logged — Opening WhatsApp booking message!"
                 } else {
                     _statusBanner.value = "Missed call logged (Auto follow-up is paused)."
                 }
@@ -632,7 +662,7 @@ class GlowDeskViewModel(
 
     fun triggerMissedCallFollowUp(call: MissedCallLog) {
         viewModelScope.launch {
-            val msg = "Hello ${call.callerName}! Sorry we missed your call at ${currentParlourName()}. Would you like to book an appointment? Reply here and our assistant will help you."
+            val msg = "Hello ${call.callerName}! Sorry we missed your call at ${currentParlourName()}. Would you like to book an appointment? Reply here and we'll confirm your slot!"
             repository.updateMissedCall(
                 call.id,
                 mapOf(
@@ -646,11 +676,12 @@ class GlowDeskViewModel(
                     customerPhone = call.callerPhone,
                     direction = "OUTBOUND_AI",
                     body = msg,
-                    deliveryStatus = "SANDBOX_QUEUED",
+                    deliveryStatus = "OPENED_WHATSAPP",
                     timestampLabel = "Today, ${currentTimeLabel()}",
                 )
                 bumpAutomationStat("auto_1_missed_call")
-                _statusBanner.value = "WhatsApp follow-up triggered for ${call.callerName}."
+                launchWhatsAppDirect(call.callerName, call.callerPhone, msg, forceLaunch = true)
+                _statusBanner.value = "Opening WhatsApp follow-up for ${call.callerName}."
             }
         }
     }
@@ -781,7 +812,7 @@ class GlowDeskViewModel(
                 targetSegment = segment,
                 discountOffer = discountOffer,
                 messageBody = messageBody,
-                scheduledDateLabel = if (sendNow) "Sent just now (Sandbox)" else scheduleLabel.ifBlank { "Scheduled" },
+                scheduledDateLabel = if (sendNow) "Sent via WhatsApp" else scheduleLabel.ifBlank { "Scheduled" },
                 status = if (sendNow) "SENT" else "SCHEDULED",
                 recipientsCount = audienceCount,
             ).onSuccess {
@@ -791,7 +822,7 @@ class GlowDeskViewModel(
                         customerPhone = "Campaign Broadcast",
                         direction = "OUTBOUND_AI",
                         body = messageBody,
-                        deliveryStatus = "SANDBOX_QUEUED",
+                        deliveryStatus = "OPENED_WHATSAPP",
                         timestampLabel = "Today, ${currentTimeLabel()}",
                     )
                     bumpAutomationStat(
@@ -801,9 +832,10 @@ class GlowDeskViewModel(
                             else -> "auto_8_festival"
                         },
                     )
+                    launchWhatsAppDirect(segment, "", messageBody, forceLaunch = true)
                 }
                 _statusBanner.value = if (sendNow) {
-                    "Campaign queued in Sandbox for $audienceCount customers!"
+                    "Opening WhatsApp to share offer with $audienceCount customers!"
                 } else {
                     "Campaign '$title' scheduled!"
                 }
@@ -937,11 +969,12 @@ class GlowDeskViewModel(
                 customerPhone = phone,
                 direction = "OUTBOUND_HUMAN",
                 body = body,
-                deliveryStatus = "SANDBOX_QUEUED",
+                deliveryStatus = "OPENED_WHATSAPP",
                 humanHandover = true,
                 timestampLabel = "Today, ${currentTimeLabel()}",
             ).onSuccess {
-                _statusBanner.value = "Manual WhatsApp reply queued (Sandbox)."
+                launchWhatsAppDirect(customerName, phone, body, forceLaunch = true)
+                _statusBanner.value = "Opening WhatsApp chat with $customerName..."
             }
         }
     }
@@ -1008,19 +1041,21 @@ class GlowDeskViewModel(
                         "Booking confirmed ✓ $finalName tomorrow at $timeSlot"
                     }
                 }
+                val resolvedPhone = customerPhone.ifBlank { existingCust?.phone ?: "+91 98200 11223" }
                 repository.logWhatsAppMessage(
                     customerName = customerName,
-                    customerPhone = customerPhone.ifBlank { "+91 98200 11223" },
+                    customerPhone = resolvedPhone,
                     direction = "OUTBOUND_AI",
                     body = confirmText,
-                    deliveryStatus = "SANDBOX_QUEUED",
+                    deliveryStatus = "OPENED_WHATSAPP",
                     timestampLabel = "Today, ${currentTimeLabel()}",
                 )
                 bumpAutomationStat("auto_1_missed_call")
+                launchWhatsAppDirect(customerName, resolvedPhone, confirmText, forceLaunch = false)
                 _statusBanner.value = if (comboAdded) {
-                    "Ek booking, do service! $customerName confirmed with ₹50 combo upsell."
+                    "Ek booking, do service! Opening WhatsApp confirmation for $customerName."
                 } else {
-                    "$customerName confirmed for $finalName at $timeSlot!"
+                    "$customerName confirmed — Opening WhatsApp confirmation!"
                 }
             }.onFailure { err ->
                 _statusBanner.value = err.localizedMessage ?: "Could not confirm missed-call booking."
@@ -1072,15 +1107,17 @@ class GlowDeskViewModel(
                 } else {
                     "Slot filled ⚡ $waitlistCustomerName is now confirmed for $timeSlot!"
                 }
+                val resolvedPhone = waitlistCustomerPhone.ifBlank { "+91 98192 55410" }
                 repository.logWhatsAppMessage(
                     customerName = waitlistCustomerName,
-                    customerPhone = waitlistCustomerPhone.ifBlank { "+91 98192 55410" },
+                    customerPhone = resolvedPhone,
                     direction = "OUTBOUND_AI",
                     body = msg,
-                    deliveryStatus = "SANDBOX_QUEUED",
+                    deliveryStatus = "OPENED_WHATSAPP",
                     timestampLabel = "Today, ${currentTimeLabel()}",
                 )
                 bumpAutomationStat("auto_4_waitlist")
+                launchWhatsAppDirect(waitlistCustomerName, resolvedPhone, msg, forceLaunch = false)
                 _statusBanner.value = msg
             }.onFailure { err ->
                 _statusBanner.value = err.localizedMessage ?: "Failed to fill slot from waitlist."
@@ -1141,14 +1178,15 @@ class GlowDeskViewModel(
                     customerPhone = customer.phone,
                     direction = "OUTBOUND_AI",
                     body = msg,
-                    deliveryStatus = "SANDBOX_QUEUED",
+                    deliveryStatus = "OPENED_WHATSAPP",
                     timestampLabel = "Today, ${currentTimeLabel()}",
                 )
                 bumpAutomationStat(if (isWinBack) "auto_6_winback" else "auto_5_followup")
+                launchWhatsAppDirect(customer.name, customer.phone, msg, forceLaunch = false)
                 _statusBanner.value = if (isWinBack) {
-                    "Wapas aa gayi 💗 ${customer.name} booked with ₹$discountInr off!"
+                    "Wapas aa gayi 💗 Opening WhatsApp for ${customer.name}!"
                 } else {
-                    "Booked ✓ ${customer.name}'s $serviceLabel scheduled for $dayChoice!"
+                    "Booked ✓ Opening WhatsApp confirmation for ${customer.name}!"
                 }
             }.onFailure { err ->
                 _statusBanner.value = err.localizedMessage ?: "Failed to save booking."
@@ -1181,14 +1219,15 @@ class GlowDeskViewModel(
                 customerPhone = phone,
                 direction = "OUTBOUND_AI",
                 body = body,
-                deliveryStatus = "SANDBOX_QUEUED",
+                deliveryStatus = "OPENED_WHATSAPP",
                 timestampLabel = "Today, ${currentTimeLabel()}",
             )
             bumpAutomationStat("auto_9_reviews")
+            launchWhatsAppDirect(customerName, phone, body, forceLaunch = true)
             _statusBanner.value = if (stars >= 4) {
-                "Google review link ✓ sent to $customerName!"
+                "Opening WhatsApp to send Google review link to $customerName!"
             } else {
-                "Low-rating alert logged — private manager follow-up queued."
+                "Opening WhatsApp manager follow-up for $customerName."
             }
         }
     }

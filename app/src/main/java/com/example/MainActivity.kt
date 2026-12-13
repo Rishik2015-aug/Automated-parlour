@@ -1,5 +1,6 @@
 package com.example
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -118,17 +119,29 @@ import com.example.ui.theme.SoftMist
 import com.example.ui.theme.StatusRose
 import com.example.ui.theme.WarmSand
 import com.example.ui.viewmodel.GlowDeskViewModel
+import com.example.util.WhatsAppBridge
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 class MainActivity : ComponentActivity() {
+    private val _incomingWhatsAppShare = MutableStateFlow<String?>(null)
+    val incomingWhatsAppShare: StateFlow<String?> = _incomingWhatsAppShare.asStateFlow()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         // STEP 1: Configure Firebase App Check with launch intent BEFORE any UI or ViewModels
         configureAppCheck(this, intent)
+
+        // Capture any customer message shared directly from real WhatsApp
+        WhatsAppBridge.extractSharedWhatsAppText(intent)?.let { shared ->
+            _incomingWhatsAppShare.value = shared
+        }
 
         enableEdgeToEdge()
 
@@ -138,9 +151,21 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background,
                 ) {
-                    AppContent()
+                    val sharedText by incomingWhatsAppShare.collectAsStateWithLifecycle()
+                    AppContent(
+                        incomingSharedMessage = sharedText,
+                        onConsumeSharedMessage = { _incomingWhatsAppShare.value = null },
+                    )
                 }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        WhatsAppBridge.extractSharedWhatsAppText(intent)?.let { shared ->
+            _incomingWhatsAppShare.value = shared
         }
     }
 }
@@ -159,7 +184,10 @@ private enum class GlowTab(
 }
 
 @Composable
-private fun AppContent() {
+private fun AppContent(
+    incomingSharedMessage: String? = null,
+    onConsumeSharedMessage: () -> Unit = {},
+) {
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
 
     DisposableEffect(Unit) {
@@ -183,6 +211,8 @@ private fun AppContent() {
                 userName = user.displayName.orEmpty(),
                 userEmail = user.email.orEmpty(),
                 emailVerified = user.isEmailVerified,
+                incomingSharedMessage = incomingSharedMessage,
+                onConsumeSharedMessage = onConsumeSharedMessage,
                 onSignedOut = { currentUser = null },
             )
         }
@@ -196,6 +226,8 @@ private fun AuthenticatedGlowDeskShell(
     userName: String,
     userEmail: String,
     emailVerified: Boolean,
+    incomingSharedMessage: String?,
+    onConsumeSharedMessage: () -> Unit,
     onSignedOut: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -256,6 +288,23 @@ private fun AuthenticatedGlowDeskShell(
         }
     }
 
+    // Launch real WhatsApp / WhatsApp Business app whenever an outbound message is triggered
+    LaunchedEffect(viewModel, context) {
+        viewModel.whatsappLaunchEvents.collect { req ->
+            val autoOpen = WhatsAppBridge.loadAutoOpen(context)
+            if (req.forceLaunch || autoOpen) {
+                val result = WhatsAppBridge.openWhatsAppChat(
+                    context = context,
+                    phone = req.phone,
+                    message = req.message,
+                )
+                if (!result.launched && !result.errorMessage.isNullOrBlank()) {
+                    viewModel.showStatusMessage(result.errorMessage)
+                }
+            }
+        }
+    }
+
     val performSignOut: () -> Unit = {
         signOutUser(credentialManager, scope) {
             onSignedOut()
@@ -306,6 +355,17 @@ private fun AuthenticatedGlowDeskShell(
                 var studioSubTab by remember { mutableIntStateOf(0) }
                 var newBookingSignal by remember { mutableIntStateOf(0) }
                 var showAccountSheet by remember { mutableStateOf(false) }
+
+                // Route messages shared from real WhatsApp straight into Gemini AI Receptionist
+                LaunchedEffect(incomingSharedMessage) {
+                    val shared = incomingSharedMessage
+                    if (!shared.isNullOrBlank()) {
+                        activeTab = GlowTab.BOOKINGS
+                        viewModel.sendChatMessage(shared)
+                        viewModel.showStatusMessage("Drafting AI reply for shared WhatsApp message...")
+                        onConsumeSharedMessage()
+                    }
+                }
 
                 BackHandler(enabled = activeTab != GlowTab.OVERVIEW) {
                     activeTab = GlowTab.OVERVIEW
@@ -382,6 +442,27 @@ private fun AuthenticatedGlowDeskShell(
                                     onUpdateStatus = viewModel::updateAppointmentStatus,
                                     onReschedule = viewModel::rescheduleAppointment,
                                     onSendReminder = viewModel::sendAppointmentReminder,
+                                    onSendAiReplyToWhatsApp = { replyText ->
+                                        viewModel.launchWhatsAppDirect(
+                                            customerName = "WhatsApp Guest",
+                                            phone = "",
+                                            message = replyText,
+                                            forceLaunch = true,
+                                        )
+                                    },
+                                    onOpenWhatsAppChat = { apt ->
+                                        val greeting = if (hinglishMode) {
+                                            "Namaste ${apt.customerName} ji! ${parlour.parlourName} se message hai — aapka ${apt.serviceName} slot (${apt.dateIso}, ${apt.timeSlot}) ready hai."
+                                        } else {
+                                            "Hi ${apt.customerName}! Checking in from ${parlour.parlourName} about your ${apt.serviceName} appointment (${apt.dateIso} at ${apt.timeSlot})."
+                                        }
+                                        viewModel.launchWhatsAppDirect(
+                                            customerName = apt.customerName,
+                                            phone = apt.customerPhone,
+                                            message = greeting,
+                                            forceLaunch = true,
+                                        )
+                                    },
                                 )
 
                                 GlowTab.AUTOMATE -> AutomationsScreen(
@@ -409,6 +490,14 @@ private fun AuthenticatedGlowDeskShell(
                                     onTriggerMissedCallFollowUp = viewModel::triggerMissedCallFollowUp,
                                     onMarkMissedCallStatus = viewModel::markMissedCallStatus,
                                     onSendManualWhatsApp = viewModel::sendManualWhatsAppMessage,
+                                    onOpenMessageInWhatsApp = { msg ->
+                                        viewModel.launchWhatsAppDirect(
+                                            customerName = msg.customerName,
+                                            phone = msg.customerPhone,
+                                            message = msg.body,
+                                            forceLaunch = true,
+                                        )
+                                    },
                                     onBookMissedCallCombo = viewModel::bookMissedCallWithCombo,
                                     onUpdateAppointmentStatus = viewModel::updateAppointmentStatus,
                                     onRescheduleAppointment = viewModel::rescheduleAppointment,
@@ -633,11 +722,18 @@ private fun AuthenticatedGlowDeskShell(
                                             )
                                         },
                                         actions = {
+                                            val waStatus = remember(context) { WhatsAppBridge.detectInstalledApps(context) }
+                                            val waPref = remember(context) { WhatsAppBridge.loadPreference(context) }
                                             StatusPill(
-                                                text = if (parlour.whatsappMode == "LIVE") "WhatsApp Live" else "Sandbox Mode",
-                                                backgroundColor = if (parlour.accountStatus == "ACTIVE") ForestGreenContainer else BlushContainer,
-                                                contentColor = if (parlour.accountStatus == "ACTIVE") ForestGreen else BlushPink,
-                                                modifier = Modifier.padding(end = 16.dp),
+                                                text = if (waStatus.anyInstalled) "${waStatus.activeLabel(waPref)} ✓" else "WhatsApp Link",
+                                                backgroundColor = ForestGreenContainer,
+                                                contentColor = ForestGreen,
+                                                modifier = Modifier
+                                                    .padding(end = 16.dp)
+                                                    .clickable {
+                                                        studioSubTab = 2
+                                                        activeTab = GlowTab.STUDIO
+                                                    },
                                             )
                                         },
                                         colors = TopAppBarDefaults.topAppBarColors(

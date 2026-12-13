@@ -295,7 +295,7 @@ fun StatusPill(
 }
 
 fun statusColors(status: String): Pair<Color, Color> = when (status.uppercase()) {
-    "CONFIRMED", "COMPLETED", "ACTIVE", "BOOKED", "SENT", "LIVE", "RESOLVED", "READ", "DELIVERED" ->
+    "CONFIRMED", "COMPLETED", "ACTIVE", "BOOKED", "SENT", "LIVE", "RESOLVED", "READ", "DELIVERED", "OPENED_WHATSAPP" ->
         StatusEmeraldBg to StatusEmerald
     "PENDING", "WAITLIST", "SCHEDULED", "FOLLOWUP_SENT", "REPLIED", "SANDBOX", "SANDBOX_QUEUED", "TRIAL", "NEW" ->
         StatusAmberBg to StatusAmber

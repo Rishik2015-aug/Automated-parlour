@@ -60,6 +60,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -77,6 +78,7 @@ import com.example.ui.theme.ForestGreen
 import com.example.ui.theme.ForestGreenContainer
 import com.example.ui.theme.MintGlow
 import com.example.ui.theme.ObsidianDark
+import com.example.ui.theme.SoftMist
 import com.example.ui.theme.StatusAmber
 import com.example.ui.theme.StatusAmberBg
 import com.example.ui.theme.StatusEmerald
@@ -491,14 +493,149 @@ private fun IntegrationsAndProfilePane(
                 }
             }
 
+            val settingsContext = LocalContext.current
+            val waDeviceStatus = remember(settingsContext) {
+                com.example.util.WhatsAppBridge.detectInstalledApps(settingsContext)
+            }
+            var selectedWaPref by remember(settingsContext) {
+                mutableStateOf(com.example.util.WhatsAppBridge.loadPreference(settingsContext))
+            }
+            var autoOpenWa by remember(settingsContext) {
+                mutableStateOf(com.example.util.WhatsAppBridge.loadAutoOpen(settingsContext))
+            }
+
             GlowCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Connected Services", style = MaterialTheme.typography.titleMedium, color = ObsidianDark)
                     IntegrationStatusRow("Firebase Cloud & Google Auth", "Live", StatusEmeraldBg, StatusEmerald)
                     IntegrationStatusRow("Gemini AI Receptionist", "Live", StatusEmeraldBg, StatusEmerald)
                     IntegrationStatusRow("Google Maps Directions", "Live", StatusEmeraldBg, StatusEmerald)
-                    IntegrationStatusRow("WhatsApp Business API", if (parlour.whatsappMode == "LIVE") "Live" else "Sandbox", StatusAmberBg, StatusAmber)
+                    IntegrationStatusRow(
+                        "Real WhatsApp App",
+                        if (waDeviceStatus.anyInstalled) "${waDeviceStatus.activeLabel(selectedWaPref)} ✓" else "Web Link (wa.me)",
+                        StatusEmeraldBg,
+                        StatusEmerald,
+                    )
                     IntegrationStatusRow("Telephony (${parlour.telephonyProvider})", if (parlour.telephonyMode == "LIVE") "Live" else "Sandbox", StatusAmberBg, StatusAmber)
+                }
+            }
+
+            // Real WhatsApp / WhatsApp Business App Link Card
+            GlowCard(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Link Real WhatsApp App", style = MaterialTheme.typography.titleMedium, color = ObsidianDark)
+                            Text(
+                                text = "Choose which WhatsApp app on this device opens for bookings, reminders & offers.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        StatusPill(
+                            text = if (waDeviceStatus.whatsappBusinessInstalled) "WA Business Installed ✓" else "WA Business Not Found",
+                            backgroundColor = if (waDeviceStatus.whatsappBusinessInstalled) StatusEmeraldBg else SoftMist,
+                            contentColor = if (waDeviceStatus.whatsappBusinessInstalled) StatusEmerald else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        StatusPill(
+                            text = if (waDeviceStatus.whatsappPersonalInstalled) "WhatsApp Installed ✓" else "WhatsApp Not Found",
+                            backgroundColor = if (waDeviceStatus.whatsappPersonalInstalled) StatusEmeraldBg else SoftMist,
+                            contentColor = if (waDeviceStatus.whatsappPersonalInstalled) StatusEmerald else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        com.example.util.WhatsAppAppPreference.entries.forEach { pref ->
+                            FilterChip(
+                                selected = selectedWaPref == pref,
+                                onClick = {
+                                    selectedWaPref = pref
+                                    com.example.util.WhatsAppBridge.savePreference(settingsContext, pref)
+                                    onUpdateSettings(
+                                        mapOf("whatsappMode" to "LIVE"),
+                                        "Linked to ${pref.label}!",
+                                    )
+                                },
+                                label = { Text(pref.label) },
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Auto-Open WhatsApp on Send", style = MaterialTheme.typography.titleSmall, color = ObsidianDark)
+                            Text(
+                                "Immediately open customer chat with pre-filled text when booking, reminding, or replying.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = autoOpenWa,
+                            onCheckedChange = { checked ->
+                                autoOpenWa = checked
+                                com.example.util.WhatsAppBridge.saveAutoOpen(settingsContext, checked)
+                            },
+                            modifier = Modifier.testTag("whatsapp_auto_open_switch"),
+                        )
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = Color.White,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = "2-Way Tip: Long-press any customer message inside real WhatsApp → Share → \"Reply with GlowDesk AI\" to draft an instant reply!",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = ObsidianDark,
+                            modifier = Modifier.padding(12.dp),
+                        )
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        Button(
+                            onClick = {
+                                com.example.util.WhatsAppBridge.openWhatsAppChat(
+                                    context = settingsContext,
+                                    phone = waNumber,
+                                    message = "Namaste! GlowDesk AI is now linked to ${parlour.parlourName}'s real WhatsApp ✓",
+                                    preference = selectedWaPref,
+                                )
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = ObsidianDark, contentColor = Color.White),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("test_real_whatsapp_button"),
+                        ) {
+                            Text("Test Real WhatsApp")
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                com.example.util.WhatsAppBridge.openWhatsAppApp(settingsContext, selectedWaPref)
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                        ) {
+                            Text("Open App", color = ObsidianDark)
+                        }
+                    }
                 }
             }
         }
